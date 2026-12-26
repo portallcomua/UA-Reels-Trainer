@@ -97,7 +97,18 @@ final class UA_Reels_Trainer_Reader {
  }
  public function shortcode(){
   $lang=$this->frontend_language();$en=$lang==='en';
-  if(!is_user_logged_in())return '<div class="uart-login"><h2>'.($en?'Mixed reading':'Змішане читання').'</h2><p>'.($en?'Log in or register to start learning.':'Увійдіть або зареєструйтеся, щоб почати.').'</p><a class="uart-button" href="'.esc_url(wp_login_url(get_permalink())).'">'.($en?'Log in':'Увійти').'</a> <a class="uart-button uart-button-light" href="'.esc_url(wp_registration_url()).'">'.($en?'Register':'Реєстрація').'</a></div>';
+  if(!is_user_logged_in()){
+   $stories=$this->stories();
+   wp_enqueue_style('uart-reader',UA_REELS_TRAINER_URL.'assets/reader.css',array(),UA_REELS_TRAINER_VERSION);
+   $guest='<div class="uart-reader-app uart-guest-app"><header class="uart-reader-head"><span class="uart-reader-kicker">UA REELS TRAINER</span><h2>'.($en?'Read. Listen. Remember.':'Читай. Слухай. Запам’ятовуй.').'</h2><p>'.($en?'Choose a story to preview the learning topics. Sign in or register to open it.':'Обери історію, щоб познайомитися з темами. Увійди або зареєструйся, щоб відкрити її.').'</p></header><div class="uart-story-list">';
+   foreach($stories as $key=>$story){
+    $return=add_query_arg('uart_scene',sanitize_key($key),get_permalink());
+    $login=wp_login_url($return);
+    $register=add_query_arg('redirect_to',rawurlencode($return),wp_registration_url());
+    $guest.='<article class="uart-story-card uart-theme-'.esc_attr(sanitize_key($story['theme']??'city')).'" style="padding:16px;display:flex;flex-direction:column;justify-content:flex-end"><strong>'.esc_html($story['title']??$key).'</strong><small>'.esc_html($story['description']??'').'</small><span class="uart-card-open">'.($en?'Choose this story':'Обрати цю історію').'</span><span style="display:flex;gap:8px;flex-wrap:wrap"><a class="uart-button" href="'.esc_url($login).'">'.($en?'Log in':'Увійти').'</a><a class="uart-button uart-button-light" href="'.esc_url($register).'">'.($en?'Register':'Реєстрація').'</a></span></article>';
+   }
+   return $guest.'</div></div>';
+  }
   $uid=get_current_user_id();
   if(get_user_meta($uid,'_uart_email_verified',true)==='0')return '<div class="uart-reader-locked"><h2>'.($en?'Confirm your email':'Підтверди email').'</h2><p>'.($en?'We sent you a confirmation link. Check your inbox and spam folder, then refresh this page.':'Ми надіслали лист із посиланням для підтвердження адреси. Перевір пошту та папку «Спам», а потім онови сторінку.').'</p></div>';
   $stories=$this->stories();$has_access=$this->has_access($uid);$visible=$has_access?$stories:array();
