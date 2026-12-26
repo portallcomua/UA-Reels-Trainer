@@ -18,6 +18,12 @@ jobs:
         run: find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l
       - name: JavaScript syntax check
         run: node --check assets/reader.js
+      - name: Read plugin version
+        id: version
+        run: |
+          VERSION=$(sed -n "s/^[[:space:]]*\* Version: *//p" ua-reels-trainer.php | head -n1 | tr -d '\r')
+          test -n "$VERSION"
+          echo "value=$VERSION" >> "$GITHUB_OUTPUT"
       - name: Build FREE and PRO packages
         run: |
           mkdir -p dist/free/ua-reels-trainer dist/pro/ua-reels-trainer
@@ -32,8 +38,12 @@ jobs:
         with:
           name: ua-reels-trainer-packages
           path: dist/*.zip
-      - name: Publish release assets
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Publish versioned release
+        if: startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ github.ref_type == 'branch' && format('v{0}', steps.version.outputs.value) || github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          name: UA Reels Trainer ${{ steps.version.outputs.value }}
+          generate_release_notes: true
           files: dist/*.zip
