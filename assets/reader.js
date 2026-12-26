@@ -72,7 +72,7 @@ function init(root){
  }
  function speakNext(){
   if(state!=='playing')return;
-  if(queueIndex>=queue.length){clearActive();state='idle';activeUtterance=null;setButton();saveProgress('completed');return;}
+  if(queueIndex>=queue.length&&!resumeItem){clearActive();state='idle';activeUtterance=null;setButton();saveProgress('completed');return;}
   const item=resumeItem?(function(){const x=resumeItem;resumeItem=null;return x;})():queue[queueIndex++];activeItem=item;activeChar=0;const u=new SpeechSynthesisUtterance(item.text);
   u.lang=item.lang;u.rate=.98;u.pitch=1;
   const v=chooseVoice(item.lang);if(v)u.voice=v;
