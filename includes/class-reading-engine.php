@@ -32,6 +32,9 @@ final class UA_Reels_Trainer_Reader {
  }
  public function send_verification_email($uid){
   if(!$uid)return;
+  $redirect_raw=wp_unslash($_REQUEST['redirect_to']??'');
+  $redirect_query=wp_parse_url($redirect_raw,PHP_URL_QUERY);$redirect_args=array();if($redirect_query)parse_str($redirect_query,$redirect_args);
+  if(empty($redirect_args['uart_trainer_register']))return;
   update_user_meta($uid,'_uart_email_verified','0');
   $token=wp_generate_password(48,false,false);
   update_user_meta($uid,'_uart_email_verify_hash',wp_hash_password($token));
@@ -51,7 +54,7 @@ final class UA_Reels_Trainer_Reader {
    update_user_meta($uid,'_uart_email_verified','1');delete_user_meta($uid,'_uart_email_verify_hash');
    if(!get_user_meta($uid,'_ua_reels_trial_used',true)&&!get_user_meta($uid,'_ua_reels_trial_started',true)){update_user_meta($uid,'_ua_reels_trial_started',time());update_user_meta($uid,'_ua_reels_trial_used',1);}
    $redirect=get_user_meta($uid,'_uart_after_verify_redirect',true);delete_user_meta($uid,'_uart_after_verify_redirect');
-   $redirect=$redirect?wp_validate_redirect($redirect,$this->trainer_url()):$this->trainer_url();
+   $redirect=$redirect?wp_validate_redirect($redirect,$this->trainer_url()):$this->trainer_url();$redirect=remove_query_arg('uart_trainer_register',$redirect);
    wp_set_current_user($uid);wp_set_auth_cookie($uid,true);
    wp_safe_redirect(add_query_arg('email_verified','1',$redirect));exit;
   }
