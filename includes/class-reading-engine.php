@@ -96,6 +96,17 @@ final class UA_Reels_Trainer_Reader {
   $a=get_user_meta($uid,'_ua_reels_client_access',true);
   return is_array($a)&&($a['status']??'')==='active'&&(!empty($a['lifetime'])||(int)($a['expires']??0)>time());
  }
+ public function available_story_text($uid,$direction,$scene){
+  if(!in_array($direction,array('uk-en','en-uk'),true))return false;
+  $stories=$this->stories($direction);
+  $user=get_userdata($uid);$billing=get_option('uart_client_billing',array());$white=is_array($billing['whitelist_emails']??null)?array_map('strtolower',$billing['whitelist_emails']):array();
+  $whitelisted=$user&&in_array(strtolower($user->user_email),$white,true);
+  $paid=$whitelisted||$this->paid_access($uid);
+  if(!$paid&&!$this->has_access($uid))return false;
+  if(!$paid)$stories=array_slice($stories,0,5,true);
+  if(!isset($stories[$scene]['text']))return false;
+  return sanitize_textarea_field($stories[$scene]['text']);
+ }
  private function has_access($uid){
   $user=get_user_by('id',$uid);
   $billing=get_option('uart_client_billing',array());
