@@ -22,10 +22,10 @@ function init(root){
    if(f.note){const note=document.createElement('p');note.className='uart-fragment-note';note.textContent='Пояснення: '+f.note;item.append(note);}
    guided.append(item);
   });
-  const cleanParagraph=document.createElement('p');cleanParagraph.className='uart-clean-paragraph';cleanParagraph.textContent=story.fragments.map(f=>f.en).join(' ');clean.append(cleanParagraph);
+  const cleanHeading=document.createElement('h4');cleanHeading.textContent='Тепер прочитай той самий текст без підказок';clean.append(cleanHeading);const cleanParagraph=document.createElement('p');cleanParagraph.className='uart-clean-paragraph';cleanParagraph.textContent=story.fragments.map(f=>f.en).join(' ');clean.append(cleanParagraph);
   guided.querySelectorAll('.uart-reading-fragment')[index]?.scrollIntoView({block:'nearest',behavior:'smooth'});
-  clean.hidden=mode!=='clean';guided.hidden=mode!=='guided';
-  tabs.forEach(t=>t.setAttribute('aria-pressed',t.dataset.readerMode===mode?'true':'false'));
+  clean.hidden=mode!=='clean';guided.hidden=mode==='clean';
+  tabs.forEach(t=>t.setAttribute('aria-pressed',(t.dataset.readerMode==='guided'?(mode==='guided'):mode==='clean')?'true':'false'));
   prev.disabled=index===0;next.disabled=index>=story.fragments.length-1;
  }
  function speak(text){halt();if(!('speechSynthesis'in window)){alert('Ваш браузер не підтримує озвучення.');return;}
