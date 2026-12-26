@@ -56,7 +56,7 @@ final class UA_Reels_Trainer_Assessment {
   $access=get_user_meta(get_current_user_id(),'_ua_reels_client_access',true);
   $paid=is_array($access)&&($access['status']??'')==='active'&&(!empty($access['lifetime'])||(int)($access['expires']??0)>time());
   $trial=(int)get_user_meta(get_current_user_id(),'_ua_reels_trial_started',true);
-  $days=min(30,max(1,absint($billing['trial_days']??5)));
+  $days=5;
   if(!$user||(!in_array(strtolower($user->user_email),$white,true)&&!$paid&&(!$trial||time()-$trial>=$days*DAY_IN_SECONDS)))wp_send_json_error(array('message'=>'Потрібен активний доступ до навчання.'),403);
   return get_current_user_id();
  }
