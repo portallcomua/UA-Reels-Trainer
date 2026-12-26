@@ -7,7 +7,7 @@ function init(root){
  const L=lang==='en'?{
   play:'▶ Listen',pause:'Ⅱ Pause',resume:'▶ Continue',stop:'■ Stop',back:'← All stories',
   header:'Read. Listen. Remember.',intro:'Ukrainian and English naturally blend in one story.',
-  open:'Read story ↗',foot:'Natural-sounding voices depend on the voices installed on your device. Tap any underlined English word to hear it separately.',
+  open:'Read story ↗',foot:d.direction==='en-uk'?'Natural-sounding voices depend on your device. Tap an underlined Ukrainian word to hear it separately.':'Natural-sounding voices depend on your device. Tap an underlined English word to hear it separately.',
   plans:'Access plans',plansIntro:'You can buy a package during the trial or while your current access is active.',
   buy:'Buy package',bonus:'Use bonus balance and buy',confirm:'Confirm your email',confirmText:'We sent you a confirmation link. Check your inbox and spam folder, then refresh this page.',
   expired:'Your learning access has ended',expiredText:'Choose an access package to continue. Your account and learning progress are kept.',
@@ -15,7 +15,7 @@ function init(root){
  }:{
   play:'▶ Прослухати',pause:'Ⅱ Пауза',resume:'▶ Продовжити',stop:'■ Зупинити',back:'← Усі історії',
   header:'Читай. Слухай. Запам’ятовуй.',intro:'Українська та English природно переплітаються в одному тексті.',
-  open:'Читати історію ↗',foot:'Якість голосу залежить від голосів, доступних на пристрої. Натисни на підкреслене англійське слово, щоб прослухати його окремо.',
+  open:'Читати історію ↗',foot:d.direction==='en-uk'?'Якість голосу залежить від пристрою. Натисни на підкреслене українське слово, щоб прослухати його окремо.':'Якість голосу залежить від голосів, доступних на пристрої. Натисни на підкреслене англійське слово, щоб прослухати його окремо.',
   plans:'Пакети доступу',plansIntro:'Можна придбати пакет під час trial або активного доступу.',
   buy:'Придбати пакет',bonus:'Використати бонуси та придбати',confirm:'Підтверди email',confirmText:'Ми надіслали лист із посиланням для підтвердження адреси. Перевір пошту та папку «Спам», а потім онови сторінку.',
   expired:'Доступ до навчання завершився',expiredText:'Щоб продовжити навчання, обери пакет доступу. Акаунт і твій навчальний прогрес зберігаються.',
@@ -60,8 +60,8 @@ function init(root){
  function speakWord(el){
   if(!synth||!el)return;
   halt();wordUtterance=true;state='playing';
-  const u=new SpeechSynthesisUtterance(el.textContent.trim());u.lang='en-US';
-  const v=chooseVoice('en-US');if(v)u.voice=v;
+  const u=new SpeechSynthesisUtterance(el.textContent.trim());u.lang=d.direction==='en-uk'?'uk-UA':'en-US';
+  const v=chooseVoice(u.lang);if(v)u.voice=v;
   u.rate=.96;u.pitch=1;activeUtterance=u;el.classList.add('uart-speaking');setButton();
   u.onend=()=>{el.classList.remove('uart-speaking');state='idle';activeUtterance=null;wordUtterance=false;setButton();};
   u.onerror=()=>{el.classList.remove('uart-speaking');state='idle';activeUtterance=null;wordUtterance=false;setButton();};
@@ -114,7 +114,7 @@ function init(root){
   const re=/[A-Za-z]+(?:['’][A-Za-z]+)*(?:-[A-Za-z]+)*|[А-Яа-яЁёІіЇїЄєҐґ0-9]+|[^A-Za-zА-Яа-яЁёІіЇїЄєҐґ0-9]+/g;
   let m;while((m=re.exec(current.text))!==null){
    const span=document.createElement('span');span.textContent=m[0];span.dataset.start=m.index;span.dataset.end=re.lastIndex;
-   if(/[A-Za-z]/.test(m[0])){span.className='uart-english-word';span.tabIndex=0;span.setAttribute('role','button');span.title=lang==='en'?'Tap to hear this word':'Натисни, щоб прослухати слово';}
+   if((d.direction==='en-uk'?/[А-Яа-яЁёІіЇїЄєҐґ]/:/[A-Za-z]/).test(m[0])){span.className='uart-english-word';span.tabIndex=0;span.setAttribute('role','button');span.title=lang==='en'?'Tap to hear this word':'Натисни, щоб прослухати слово';}
    textBox.appendChild(span);
   }
   scene.className='uart-scene uart-theme-'+current.theme;list.hidden=true;reader.hidden=false;halt();
