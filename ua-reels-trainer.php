@@ -126,7 +126,7 @@ final class UA_Reels_Trainer {
 			'Наступна фраза' => 'Next phrase',
 			'Озвучення використовує голоси вашого браузера або пристрою. Наявність англійського голосу залежить від системи.' => 'Speech uses voices available in your browser or device. English voice availability depends on your system.',
 			'Редагуйте готові тематичні набори англійських фраз. Перекладу та особистих словників у плагіні немає.' => 'Manage the ready-made English phrase collections. The plugin does not include translation or personal dictionaries.',
-			'Запуски' => 'Sessions started', 'Завершення' => 'Completions', 'Теми' => 'Topics',
+			'Запуски' => 'Sessions started', 'Завершення' => 'Completions', 'Унікальні відвідувачі (за днями)' => 'Unique visitors (daily)', 'Теми' => 'Topics',
 			'Навчальні набори' => 'Learning collections', 'Назва' => 'Title', 'Іконка' => 'Icon',
 			'Фрази англійською — кожна з нового рядка' => 'English phrases — one per line',
 			'Зберегти набори' => 'Save collections', 'Налаштування' => 'Settings',
@@ -185,7 +185,10 @@ final class UA_Reels_Trainer {
 		$topic = sanitize_key( wp_unslash( $_POST['topic'] ?? '' ) );
 		if ( ! in_array( $type, array( 'start', 'complete' ), true ) ) { wp_send_json_error( array( 'message' => 'invalid_event' ), 400 ); }
 		$stats = get_option( self::STATS, array() ); $day = gmdate( 'Y-m-d' );
-		if ( empty( $stats[ $day ] ) ) { $stats[ $day ] = array( 'starts' => 0, 'completions' => 0, 'topics' => array() ); }
+		if ( empty( $stats[ $day ] ) ) { $stats[ $day ] = array( 'starts' => 0, 'completions' => 0, 'topics' => array(), 'visitors' => array() ); }
+		if ( empty( $stats[ $day ]['visitors'] ) || ! is_array( $stats[ $day ]['visitors'] ) ) { $stats[ $day ]['visitors'] = array(); }
+		$visitor_hash = hash_hmac( 'sha256', (string) get_current_user_id(), wp_salt( 'auth' ) );
+		$stats[ $day ]['visitors'][ $visitor_hash ] = 1;
 		$key = 'start' === $type ? 'starts' : 'completions'; $stats[ $day ][ $key ]++;
 		if ( $topic ) { $stats[ $day ]['topics'][ $topic ] = (int) ( $stats[ $day ]['topics'][ $topic ] ?? 0 ) + 1; }
 		update_option( self::STATS, $stats, false ); wp_send_json_success();
@@ -193,11 +196,11 @@ final class UA_Reels_Trainer {
 	public function menu() { add_menu_page( 'UA Reels Trainer', 'UA Reels Trainer', 'manage_options', self::SLUG, array( $this, 'admin_page' ), 'dashicons-format-video', 58 ); }
 	public function admin_page() {
 		if ( ! current_user_can( 'manage_options' ) ) { return; }
-		$topics = $this->topics(); $stats = get_option( self::STATS, array() ); $starts = 0; $done = 0;
-		foreach ( $stats as $d ) { $starts += (int) ( $d['starts'] ?? 0 ); $done += (int) ( $d['completions'] ?? 0 ); }
+		$topics = $this->topics(); $stats = get_option( self::STATS, array() ); $starts = 0; $done = 0; $visitors = 0;
+		foreach ( $stats as $d ) { $starts += (int) ( $d['starts'] ?? 0 ); $done += (int) ( $d['completions'] ?? 0 ); $visitors += count( $d['visitors'] ?? array() ); }
 		?>
 		<div class="wrap"><h1>UA Reels Trainer</h1><p><?php esc_html_e( 'Редагуйте готові тематичні набори англійських фраз. Перекладу та особистих словників у плагіні немає.', 'ua-reels-trainer' ); ?></p>
-		<div style="display:flex;gap:14px;flex-wrap:wrap"><div class="card"><h2><?php echo esc_html( $starts ); ?></h2><p><?php esc_html_e( 'Запуски', 'ua-reels-trainer' ); ?></p></div><div class="card"><h2><?php echo esc_html( $done ); ?></h2><p><?php esc_html_e( 'Завершення', 'ua-reels-trainer' ); ?></p></div><div class="card"><h2><?php echo esc_html( count( $topics ) ); ?></h2><p><?php esc_html_e( 'Теми', 'ua-reels-trainer' ); ?></p></div></div>
+		<div style="display:flex;gap:14px;flex-wrap:wrap"><div class="card"><h2><?php echo esc_html( $starts ); ?></h2><p><?php esc_html_e( 'Запуски', 'ua-reels-trainer' ); ?></p></div><div class="card"><h2><?php echo esc_html( $done ); ?></h2><p><?php esc_html_e( 'Завершення', 'ua-reels-trainer' ); ?></p></div><div class="card"><h2><?php echo esc_html( $visitors ); ?></h2><p><?php esc_html_e( 'Унікальні відвідувачі (за днями)', 'ua-reels-trainer' ); ?></p></div><div class="card"><h2><?php echo esc_html( count( $topics ) ); ?></h2><p><?php esc_html_e( 'Теми', 'ua-reels-trainer' ); ?></p></div></div>
 		<h2><?php esc_html_e( 'Навчальні набори', 'ua-reels-trainer' ); ?></h2><form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>"><input type="hidden" name="action" value="ua_reels_save_topics"><?php wp_nonce_field( 'ua_reels_save_topics' ); ?>
 		<?php foreach ( $topics as $key => $topic ) : ?><details style="background:#fff;border:1px solid #dcdcde;padding:12px;margin:10px 0"><summary><strong><?php echo esc_html( ( $topic['icon'] ?? '' ) . ' ' . ( $topic['title'] ?? $key ) ); ?></strong></summary><p><label><input type="checkbox" name="topics[<?php echo esc_attr( $key ); ?>][delete]" value="1"> <?php esc_html_e( 'Видалити цю тему', 'ua-reels-trainer' ); ?></label></p>
 		<p><label><?php esc_html_e( 'Назва', 'ua-reels-trainer' ); ?><br><input class="regular-text" name="topics[<?php echo esc_attr( $key ); ?>][title]" value="<?php echo esc_attr( $topic['title'] ?? '' ); ?>"></label></p>
