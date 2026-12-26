@@ -12,7 +12,8 @@ final class UA_Reels_Trainer_Reader {
  private function defaults(){return require UA_REELS_TRAINER_DIR.'includes/default-stories.php';}
  private function stories(){
   $s=get_option(self::OPTION,array());
-  return is_array($s)&&$s?$s:$this->defaults();
+  if(is_array($s)&&$s){$first=reset($s);if(is_array($first)&&!empty($first['text']))return $s;}
+  return $this->defaults();
  }
  public function replace_shortcode(){
   remove_shortcode('ua_reels_trainer');
@@ -28,7 +29,7 @@ final class UA_Reels_Trainer_Reader {
  }
  public function shortcode(){
   if(!is_user_logged_in())return '<div class="uart-login"><h2>Змішане читання</h2><p>Увійдіть або зареєструйтеся, щоб почати.</p><a class="uart-button" href="'.esc_url(wp_login_url(get_permalink())).'">Увійти</a> <a class="uart-button uart-button-light" href="'.esc_url(wp_registration_url()).'">Реєстрація</a></div>';
-  $stories=$this->stories();$pro=$this->has_access(get_current_user_id());$visible=$pro?$stories:array_slice($stories,0,5,true);
+  $stories=$this->stories();$visible=$stories;
   wp_enqueue_style('uart-reader',UA_REELS_TRAINER_URL.'assets/reader.css',array(),UA_REELS_TRAINER_VERSION);
   wp_enqueue_script('uart-reader',UA_REELS_TRAINER_URL.'assets/reader.js',array(),UA_REELS_TRAINER_VERSION,true);
   $public=array();
@@ -42,7 +43,7 @@ final class UA_Reels_Trainer_Reader {
    <header class="uart-reader-head"><span class="uart-reader-kicker">UA REELS TRAINER</span><h2>Читай. Слухай. Запам’ятовуй.</h2><p>Українська та English природно переплітаються в одному тексті.</p></header>
    <div class="uart-story-list">
    <?php foreach($public as $key=>$s): ?><button type="button" class="uart-story-card uart-theme-<?php echo esc_attr($s['theme']); ?>" data-scene="<?php echo esc_attr($key); ?>"><span class="uart-card-shade"></span><span class="uart-card-copy"><strong><?php echo esc_html($s['title']); ?></strong><small><?php echo esc_html($s['description']); ?></small><span class="uart-card-open">Читати історію ↗</span></span></button><?php endforeach; ?>
-   <?php if(!$pro): ?><div class="uart-pro-note"><strong>Ще більше історій у PRO</strong><?php echo UA_Reels_Trainer_Client_Billing::instance()->render_plans(); ?></div><?php endif; ?>
+   
    </div>
    <section class="uart-reader" hidden>
     <div class="uart-reader-toolbar"><button type="button" class="uart-reader-back">← Усі історії</button><span class="uart-reader-kicker">MIXED LANGUAGE STORY</span></div>
