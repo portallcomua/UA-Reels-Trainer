@@ -105,7 +105,7 @@ final class UA_Reels_Trainer_Reader {
   ob_start(); ?>
   <?php if(!$has_access): ?>
   <div class="uart-reader-locked">
-   <h2>Твій пробний доступ завершився</h2>
+   <h2>Доступ до навчання завершився</h2>
    <p>Щоб продовжити навчання, обери пакет доступу. Акаунт і твій навчальний прогрес залишаються.</p>
    <?php echo class_exists('UA_Reels_Trainer_Client_Billing')?UA_Reels_Trainer_Client_Billing::instance()->render_plans():''; ?>
   </div>
