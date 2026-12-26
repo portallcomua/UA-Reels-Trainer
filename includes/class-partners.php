@@ -101,7 +101,7 @@ final class UA_Reels_Trainer_Partners {
   $key=hash('sha256',wp_salt('auth'),true);
   return (string)openssl_decrypt(substr($raw,16),'AES-256-CBC',$key,OPENSSL_RAW_DATA,substr($raw,0,16));
  }
- private function settings(){return wp_parse_args(get_option(self::OPTION,array()),array('attribution_days'=>30,'payout_minimum'=>20,'terms_version'=>'1.0','payout_schedule_note'=>'Виплата після фактичного отримання коштів від Freemius.','payout_earliest_date'=>''));}
+ private function settings(){ $s=wp_parse_args(get_option(self::OPTION,array()),array('attribution_days'=>30,'payout_minimum'=>100,'terms_version'=>'1.0','payout_schedule_note'=>'Виплата після фактичного отримання коштів від Freemius.','payout_earliest_date'=>'')); $s['payout_minimum']=max(100,(float)$s['payout_minimum']); return $s; }
  public function save_admin_settings(){
   if(!current_user_can('manage_options'))wp_die('Forbidden',403);check_admin_referer('uart_partner_settings_save');
   $s=$this->settings();$s['payout_minimum']=max(100,min(10000,(float)($_POST['payout_minimum']??100)));
