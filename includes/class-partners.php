@@ -309,20 +309,20 @@ final class UA_Reels_Trainer_Partners {
  }
 
  public function admin_menu() {
-  add_submenu_page('ua-reels-trainer','<?php echo $en?'Partner programme':'Партнерська програма'; ?>','<?php echo $en?'Partner programme':'Партнерська програма'; ?>','manage_options','uart-partners',array($this,'admin_page'));
+  add_submenu_page('ua-reels-trainer','Партнерська програма','Партнерська програма','manage_options','uart-partners',array($this,'admin_page'));
  }
 
  public function admin_page() {
   if (!current_user_can('manage_options')) return;
   global $wpdb; $p=$wpdb->get_results("SELECT * FROM ".$this->payouts_table()." ORDER BY id DESC LIMIT 100");
   $l=$wpdb->get_results("SELECT * FROM ".$this->ledger_table()." ORDER BY id DESC LIMIT 100");
-  echo '<div class="wrap"><h1><?php echo $en?'Partner programme':'Партнерська програма'; ?></h1><p>Комісія: <strong>20%</strong>. Мінімальна виплата: <strong>$100</strong>. Грошові виплати наразі проходять після ручного підтвердження адміністратором.</p>';
+  echo '<div class="wrap"><h1>Партнерська програма</h1><p>Комісія: <strong>20%</strong>. Мінімальна виплата: <strong>$100</strong>. Грошові виплати наразі проходять після ручного підтвердження адміністратором.</p>';
   echo '<p><a class="button button-primary" href="'.esc_url(wp_nonce_url(admin_url('admin-post.php?action=uart_partner_export'),'uart_partner_export')).'">Експорт партнерських операцій (CSV)</a></p><h2>Запити на виплату</h2>';
-  echo '<table class="widefat striped"><tr><th>Партнер</th><th>PayPal</th><th><?php echo $en?'Amount':'Сума'; ?></th><th><?php echo $en?'Status':'Статус'; ?></th><th><?php echo $en?'Date':'Дата'; ?></th><th>Дія</th></tr>';
+  echo '<table class="widefat striped"><tr><th>Партнер</th><th>PayPal</th><th>Сума</th><th>Статус</th><th>Дата</th><th>Дія</th></tr>';
   foreach($p as $r){$u=get_user_by('id',$r->partner_id);echo '<tr><td>'.esc_html($u?$u->user_email:$r->partner_id).'</td><td>'.esc_html($r->paypal_email).'</td><td>'.esc_html($r->amount.' '.$r->currency).'</td><td>'.esc_html($r->status).'</td><td>'.esc_html($r->created_at).'</td><td>';
    if($r->status==='pending'){foreach(array('paid'=>'Позначити виплаченим','declined'=>'Відхилити') as $status=>$label){echo '<form style="display:inline-block;margin-right:5px" method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="uart_partner_payout_decision"><input type="hidden" name="payout_id" value="'.absint($r->id).'"><input type="hidden" name="decision" value="'.esc_attr($status).'">';wp_nonce_field('uart_partner_payout_'.$r->id);echo '<button class="button" type="submit">'.esc_html($label).'</button></form>';}}
    echo '</td></tr>';
-  } echo '</table><h2>Останні партнерські операції</h2><table class="widefat striped"><tr><th>Партнер ID</th><th>Запрошений ID</th><th>Замовлення</th><th>Гаманець</th><th>Тип</th><th><?php echo $en?'Amount':'Сума'; ?></th><th><?php echo $en?'Status':'Статус'; ?></th><th><?php echo $en?'Date':'Дата'; ?></th></tr>';
+  } echo '</table><h2>Останні партнерські операції</h2><table class="widefat striped"><tr><th>Партнер ID</th><th>Запрошений ID</th><th>Замовлення</th><th>Гаманець</th><th>Тип</th><th>Сума</th><th>Статус</th><th>Дата</th></tr>';
   foreach($l as $e)echo '<tr><td>'.absint($e->partner_id).'</td><td>'.absint($e->referred_user_id).'</td><td>'.esc_html($e->order_id).'</td><td>'.esc_html($e->wallet).'</td><td>'.esc_html($e->entry_type).'</td><td>'.esc_html($e->amount.' '.$e->currency).'</td><td>'.esc_html($e->status).'</td><td>'.esc_html($e->created_at).'</td></tr>';
   echo '</table><p>Показано останні 100 записів кожного типу.</p></div>';
  }
