@@ -124,23 +124,49 @@ final class UA_Reels_Trainer_Client_Billing {
   }
   update_option(self::OPTION,$s,false); wp_safe_redirect(admin_url('admin.php?page=uart-client-billing&tab='.($section==='providers'?'providers':'plans').'&saved=1')); exit;
  }
+ private function frontend_language(){
+  $header=sanitize_text_field(wp_unslash($_SERVER['HTTP_ACCEPT_LANGUAGE']??''));
+  return preg_match('/^en(?:[-,;]|$)/i',$header)?'en':'uk';
+ }
+ private function usd_uah_rate(){
+  $rate=(float)get_transient('uart_usd_uah_rate');
+  if($rate>0)return $rate;
+  $response=wp_remote_get('https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?valcode=USD&json',array('timeout'=>5,'headers'=>array('Accept'=>'application/json')));
+  if(!is_wp_error($response)&&wp_remote_retrieve_response_code($response)===200){
+   $data=json_decode(wp_remote_retrieve_body($response),true);
+   if(isset($data[0]['rate'])&&(float)$data[0]['rate']>0){$rate=(float)$data[0]['rate'];set_transient('uart_usd_uah_rate',$rate,12*HOUR_IN_SECONDS);}
+  }
+  return $rate;
+ }
  public function render_plans(){
   if(!is_user_logged_in())return '';
-  $s=$this->s();$html='<div class="uart-plan-list">';
+  $s=$this->s();$lang=$this->frontend_language();$rate=$this->usd_uah_rate();$html='<div class="uart-plan-list">';
+  $names=array(
+   'month'=>$lang==='en'?'1 month':'1 місяць',
+   'six_months'=>$lang==='en'?'6 months':'6 місяців',
+   'twelve_months'=>$lang==='en'?'12 months':'12 місяців',
+   'lifetime'=>$lang==='en'?'Lifetime':'Назавжди'
+  );
   foreach(array('month','six_months','twelve_months','lifetime') as $key){
    $p=$s['plans'][$key]??array();
    if(empty($p['enabled'])||empty($p['name'])||(float)$p['amount']<=0)continue;
-   $html.='<div class="uart-plan-card"><strong>'.esc_html($p['name']).'</strong><span class="uart-plan-price">$'.esc_html(number_format((float)$p['amount'],2)).'</span>';
+   $usd=(float)$p['amount'];$uah=$rate>0?round($usd*$rate):0;
+   $price='<span class="uart-plan-usd">$'.esc_html(number_format($usd,2)).'</span>';
+   if($uah>0)$price.='<span class="uart-plan-uah">≈ '.esc_html(number_format_i18n($uah,0)).' ₴</span>';
+   $html.='<div class="uart-plan-card" data-plan-key="'.esc_attr($key).'"><strong>'.esc_html($names[$key]??$p['name']).'</strong><span class="uart-plan-price">'.$price.'</span>';
    if(!empty($s['freemius']['enabled'])&&!empty($p['checkout_url'])&&!empty($p['freemius_plan_id'])){
     $url=add_query_arg('email',wp_get_current_user()->user_email,$p['checkout_url']);
-    $html.='<a class="uart-button" target="_blank" rel="noopener" href="'.esc_url($url).'">Придбати через Freemius</a>';
+    $buy=$lang==='en'?'Buy package':'Придбати пакет';
+    $html.='<a class="uart-button" target="_blank" rel="noopener" href="'.esc_url($url).'">'.esc_html($buy).'</a>';
     $partners=class_exists('UA_Reels_Trainer_Partners')?UA_Reels_Trainer_Partners::instance():null;
-    if($partners&&$partners->discount_balance(get_current_user_id(),'USD')>=1&& !empty($s['freemius']['api_token'])){
-     $html.='<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="uart_partner_coupon_checkout"><input type="hidden" name="plan" value="'.esc_attr($key).'">'.wp_nonce_field('uart_partner_coupon_'.$key,'_wpnonce',true,false).'<button class="uart-button uart-button-light" type="submit">Застосувати бонуси та придбати</button></form>';
+    if($partners&&$partners->discount_balance(get_current_user_id(),'USD')>=1&&!empty($s['freemius']['api_token'])){
+     $bonus=$lang==='en'?'Use bonus balance and buy':'Використати бонуси та придбати';
+     $html.='<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="uart_partner_coupon_checkout"><input type="hidden" name="plan" value="'.esc_attr($key).'">'.wp_nonce_field('uart_partner_coupon_'.$key,'_wpnonce',true,false).'<button class="uart-button uart-button-light" type="submit">'.esc_html($bonus).'</button></form>';
     }
-   }else{$html.='<small>Пакет ще не підключено адміністратором.</small>';}
+   }else{$html.='<small>'.($lang==='en'?'This package is not configured yet.':'Пакет ще не налаштовано адміністратором.').'</small>';}
    $html.='</div>';
   }
+  if($rate>0)$html.='<p class="uart-exchange-note">'.($lang==='en'?'UAH equivalent is approximate and uses the latest available NBU rate.':'Сума у гривнях орієнтовна, за останнім доступним курсом НБУ.').'</p>';
   return $html.'</div>';
  }
  private function table(){global $wpdb;return $wpdb->prefix.'uart_client_transactions';}
