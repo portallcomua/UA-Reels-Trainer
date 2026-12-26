@@ -85,6 +85,10 @@ final class UA_Reels_Trainer_Reader {
   return is_array($a)&&($a['status']??'')==='active'&&(!empty($a['lifetime'])||(int)($a['expires']??0)>time());
  }
  private function has_access($uid){
+  $user=get_user_by('id',$uid);
+  $billing=get_option('uart_client_billing',array());
+  $whitelist=is_array($billing['whitelist_emails']??null)?$billing['whitelist_emails']:array();
+  if($user&&in_array(strtolower($user->user_email),array_map('strtolower',$whitelist),true))return true;
   if($this->paid_access($uid))return true;
   $start=(int)get_user_meta($uid,'_ua_reels_trial_started',true);
   if(!$start){if(get_user_meta($uid,'_ua_reels_trial_used',true))return false;$start=time();update_user_meta($uid,'_ua_reels_trial_started',$start);update_user_meta($uid,'_ua_reels_trial_used',1);}
