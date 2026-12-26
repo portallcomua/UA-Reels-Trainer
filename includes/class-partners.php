@@ -64,7 +64,7 @@ final class UA_Reels_Trainer_Partners {
    KEY status (status)
   ) $c;");
   if (!get_option(self::OPTION)) add_option(self::OPTION, array('attribution_days'=>30,'payout_minimum'=>100,'terms_version'=>'1.0','payout_schedule_note'=>'Виплата після фактичного отримання коштів від Freemius.','payout_earliest_date'=>''), '', 'no');
-  else update_option(self::OPTION,wp_parse_args(get_option(self::OPTION,array()),array('attribution_days'=>30,'payout_minimum'=>20,'terms_version'=>'1.0','payout_schedule_note'=>'Виплата після фактичного отримання коштів від Freemius.','payout_earliest_date'=>'')),false);
+  else update_option(self::OPTION,wp_parse_args(get_option(self::OPTION,array()),array('attribution_days'=>30,'payout_minimum'=>100,'terms_version'=>'1.0','payout_schedule_note'=>'Виплата після фактичного отримання коштів від Freemius.','payout_earliest_date'=>'')),false);
   update_option('uart_partner_db_version', self::DB_VERSION, false);
  }
 
