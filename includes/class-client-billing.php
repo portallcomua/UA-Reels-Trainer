@@ -226,7 +226,7 @@ final class UA_Reels_Trainer_Client_Billing {
   if(!current_user_can('manage_options'))wp_die('Forbidden',403);check_admin_referer('uart_billing_export_xlsx');
   if(!class_exists('ZipArchive')){$_REQUEST['_wpnonce']=wp_create_nonce('uart_billing_export');$this->export_csv();return;}
   global $wpdb;$rows=$wpdb->get_results('SELECT * FROM '.$this->table().' ORDER BY id ASC',ARRAY_A);
-  $headers=array('ID','Order ID','User ID','Email','Plan','Provider','Amount','Gross Amount','Discount Amount','Currency','Status','Provider Ref','Created UTC','Updated UTC','Payload');
+  $headers=array('ID','Order ID','User ID','Email','Plan','Provider','Amount','Gross Amount','Discount Amount','Currency','Status','Provider Ref','Payload','Created UTC','Updated UTC');
   $xmlRows='';$all=array_merge(array($headers),array_map('array_values',$rows));
   foreach($all as $ri=>$row){$xmlRows.='<row r="'.($ri+1).'">';foreach($row as $ci=>$value){
    $col='';$n=$ci+1;while($n){$rem=($n-1)%26;$col=chr(65+$rem).$col;$n=(int)(($n-1)/26);}
@@ -246,7 +246,7 @@ final class UA_Reels_Trainer_Client_Billing {
  public function export_csv(){
   if(!current_user_can('manage_options'))wp_die('Forbidden',403);check_admin_referer('uart_billing_export');global $wpdb;
   $rows=$wpdb->get_results('SELECT * FROM '.$this->table(),ARRAY_A);nocache_headers();header('Content-Type: text/csv; charset=utf-8');header('Content-Disposition: attachment; filename=ua-reels-transactions-'.gmdate('Y-m-d').'.csv');
-  $o=fopen('php://output','w');fprintf($o,chr(239).chr(187).chr(191));fputcsv($o,array('ID','Order ID','User ID','Email','Plan','Provider','Amount','Currency','Status','Provider Ref','Created UTC','Updated UTC','Payload'));
+  $o=fopen('php://output','w');fprintf($o,chr(239).chr(187).chr(191));fputcsv($o,array('ID','Order ID','User ID','Email','Plan','Provider','Amount','Gross Amount','Discount Amount','Currency','Status','Provider Ref','Payload','Created UTC','Updated UTC'));
   foreach($rows as $r)fputcsv($o,array_values($r));fclose($o);exit;
  }
 }
