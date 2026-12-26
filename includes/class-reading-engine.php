@@ -13,6 +13,12 @@ final class UA_Reels_Trainer_Reader {
   add_action('admin_menu',array($this,'admin_menu'),30);
   add_action('admin_post_uart_save_stories',array($this,'save_stories'));
  }
+ private function trainer_url(){
+  $custom=esc_url_raw(get_option('uart_canonical_url',''));
+  if($custom)return $custom;
+  $id=absint(get_option('ua_reels_trainer_page_id'));$url=$id?get_permalink($id):'';
+  return $url?:home_url('/');
+ }
  private function frontend_language(){
   $header=sanitize_text_field(wp_unslash($_SERVER['HTTP_ACCEPT_LANGUAGE']??''));
   return preg_match('/^en(?:[-,;]|$)/i',$header)?'en':'uk';
@@ -30,7 +36,7 @@ final class UA_Reels_Trainer_Reader {
   $token=wp_generate_password(48,false,false);
   update_user_meta($uid,'_uart_email_verify_hash',wp_hash_password($token));
   $user=get_user_by('id',$uid);if(!$user)return;
-  $url=add_query_arg(array('uart_verify_email'=>$uid,'token'=>$token),home_url('/'));
+  $url=add_query_arg(array('uart_verify_email'=>$uid,'token'=>$token),$this->trainer_url());
   $subject='Підтвердження email — UA Reels Trainer';
   $message="Вітаємо! Щоб підтвердити email та почати навчання, відкрийте посилання:\n\n".$url."\n\nЯкщо ви не реєструвалися, проігноруйте цей лист.";
   wp_mail($user->user_email,$subject,$message);
@@ -42,7 +48,7 @@ final class UA_Reels_Trainer_Reader {
   if($uid&&$hash&&wp_check_password($token,$hash)){
    update_user_meta($uid,'_uart_email_verified','1');delete_user_meta($uid,'_uart_email_verify_hash');
    if(!get_user_meta($uid,'_ua_reels_trial_used',true)&&!get_user_meta($uid,'_ua_reels_trial_started',true)){update_user_meta($uid,'_ua_reels_trial_started',time());update_user_meta($uid,'_ua_reels_trial_used',1);}
-   wp_safe_redirect(add_query_arg('email_verified','1',home_url('/')));exit;
+   wp_safe_redirect(add_query_arg('email_verified','1',$this->trainer_url()));exit;
   }
   wp_die('Посилання підтвердження недійсне або вже використане.', 'UA Reels Trainer', array('response'=>400));
  }
@@ -173,7 +179,8 @@ final class UA_Reels_Trainer_Reader {
    <p><label>Короткий опис<br><input class="large-text" name="stories[<?php echo esc_attr($key); ?>][description]" value="<?php echo esc_attr($s['description']??''); ?>"></label></p>
    <p><label>Змішаний текст (саме так він відображатиметься й озвучуватиметься)<br><textarea class="large-text" rows="6" name="stories[<?php echo esc_attr($key); ?>][text]"><?php echo esc_textarea($s['text']??''); ?></textarea></label></p>
   </details><?php endforeach; ?>
-  <?php submit_button('Зберегти історії'); ?></form><p>Shortcode: <code>[ua_reels_trainer]</code></p></div>
+  <p><label><strong>Канонічна URL сторінка тренажера</strong><br><input type="url" class="large-text" name="canonical_url" value="<?php echo esc_attr(get_option('uart_canonical_url',$this->trainer_url())); ?>" placeholder="https://example.com/ert/"></label><br><small>Ця адреса використовується для реферальних посилань, PWA та листів. Залиш порожньою, щоб використовувати сторінку з основним shortcode.</small></p>
+  <?php submit_button('Зберегти історії та налаштування'); ?></form><p>Shortcode: <code>[ua_reels_trainer]</code></p></div>
  <?php }
  public function save_stories(){
   if(!current_user_can('manage_options'))wp_die('Forbidden',403);check_admin_referer('uart_save_stories');
@@ -182,6 +189,7 @@ final class UA_Reels_Trainer_Reader {
    $clean[$key]=array('title'=>sanitize_text_field($s['title']??$key),'theme'=>sanitize_key($s['theme']??'city'),'description'=>sanitize_text_field($s['description']??''),'text'=>$text);
   }
   if($clean)update_option(self::OPTION,$clean,false);
+  $canonical=esc_url_raw(wp_unslash($_POST['canonical_url']??''));if($canonical&&wp_parse_url($canonical,PHP_URL_HOST)===wp_parse_url(home_url('/'),PHP_URL_HOST))update_option('uart_canonical_url',$canonical,false);
   wp_safe_redirect(admin_url('admin.php?page=uart-reading-library&saved=1'));exit;
  }
 }
