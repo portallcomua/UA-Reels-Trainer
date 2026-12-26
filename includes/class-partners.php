@@ -270,7 +270,7 @@ final class UA_Reels_Trainer_Partners {
   $uid=get_current_user_id();global $wpdb;
   $tx_table=$wpdb->prefix.'uart_client_transactions';
   $has_purchase=$wpdb->get_var($wpdb->prepare("SELECT id FROM $tx_table WHERE user_id=%d AND status='paid' LIMIT 1",$uid));
-  $page_id=absint(get_option('ua_reels_trainer_page_id'));$canonical=$page_id?get_permalink($page_id):home_url('/');
+  $page_id=absint(get_option('ua_reels_trainer_page_id'));$canonical=esc_url_raw(get_option('uart_canonical_url',''));if(!$canonical)$canonical=$page_id?get_permalink($page_id):home_url('/');
   $code=$has_purchase?$this->referral_code($uid):'';
   $url=$has_purchase?add_query_arg('ref',rawurlencode($code),$canonical):'';
   $mode=get_user_meta($uid,'_uart_partner_reward_mode',true);if(!in_array($mode,array('cash','discount'),true))$mode='discount';
