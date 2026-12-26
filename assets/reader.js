@@ -3,68 +3,134 @@
 function init(root){
  if(!window.UARtReader||root.dataset.readerReady==='1')return;
  root.dataset.readerReady='1';
- const d=window.UARtReader,list=root.querySelector('.uart-story-list'),reader=root.querySelector('.uart-reader');
+ const d=window.UARtReader,lang=((navigator.languages&&navigator.languages[0])||navigator.language||'uk').toLowerCase().startsWith('en')?'en':'uk';
+ const L=lang==='en'?{
+  play:'▶ Listen',pause:'Ⅱ Pause',resume:'▶ Continue',stop:'■ Stop',back:'← All stories',
+  header:'Read. Listen. Remember.',intro:'Ukrainian and English naturally blend in one story.',
+  open:'Read story ↗',foot:'Natural-sounding voices depend on the voices installed on your device. Tap any underlined English word to hear it separately.',
+  plans:'Access plans',plansIntro:'You can buy a package during the trial or while your current access is active.',
+  buy:'Buy package',bonus:'Use bonus balance and buy',confirm:'Confirm your email',confirmText:'We sent you a confirmation link. Check your inbox and spam folder, then refresh this page.',
+  expired:'Your learning access has ended',expiredText:'Choose an access package to continue. Your account and learning progress are kept.',
+  trial:'Trial access active until ',stories:'MIXED LANGUAGE STORY'
+ }:{
+  play:'▶ Прослухати',pause:'Ⅱ Пауза',resume:'▶ Продовжити',stop:'■ Зупинити',back:'← Усі історії',
+  header:'Читай. Слухай. Запам’ятовуй.',intro:'Українська та English природно переплітаються в одному тексті.',
+  open:'Читати історію ↗',foot:'Якість голосу залежить від голосів, доступних на пристрої. Натисни на підкреслене англійське слово, щоб прослухати його окремо.',
+  plans:'Пакети доступу',plansIntro:'Можна придбати пакет під час trial або активного доступу.',
+  buy:'Придбати пакет',bonus:'Використати бонуси та придбати',confirm:'Підтверди email',confirmText:'Ми надіслали лист із посиланням для підтвердження адреси. Перевір пошту та папку «Спам», а потім онови сторінку.',
+  expired:'Доступ до навчання завершився',expiredText:'Щоб продовжити навчання, обери пакет доступу. Акаунт і твій навчальний прогрес зберігаються.',
+  trial:'Пробний доступ активний до ',stories:'MIXED LANGUAGE STORY'
+ };
+ const list=root.querySelector('.uart-story-list'),reader=root.querySelector('.uart-reader');
  const scene=reader.querySelector('.uart-scene'),title=root.querySelector('.uart-reader-title'),description=root.querySelector('.uart-scene-description');
  const textBox=root.querySelector('.uart-mixed-text'),back=root.querySelector('.uart-reader-back');
  const listen=root.querySelector('.uart-listen'),stop=root.querySelector('.uart-stop');
- let current=null,queue=[],queueIndex=0,paused=false;
+ let current=null,queue=[],queueIndex=0,state='idle',activeUtterance=null,wordUtterance=false;
+ const synth=window.speechSynthesis;
+ function setButton(){listen.textContent=state==='playing'?L.pause:(state==='paused'?L.resume:L.play);}
  function clearActive(){textBox.querySelectorAll('.uart-speaking').forEach(x=>x.classList.remove('uart-speaking'));}
- function halt(){if(window.speechSynthesis)window.speechSynthesis.cancel();queue=[];queueIndex=0;paused=false;clearActive();listen.textContent='▶ '+d.labels.play;}
+ function halt(){if(synth)synth.cancel();queue=[];queueIndex=0;state='idle';activeUtterance=null;wordUtterance=false;clearActive();setButton();}
  function splitRuns(text){
   const re=/[A-Za-z]+(?:['’][A-Za-z]+)*(?:-[A-Za-z]+)*|[А-Яа-яЁёІіЇїЄєҐґ0-9]+|[^A-Za-zА-Яа-яЁёІіЇїЄєҐґ0-9]+/g;
   const runs=[];let m;
   while((m=re.exec(text))!==null){
    const part=m[0],letters=/[A-Za-zА-Яа-яЁёІіЇїЄєҐґ]/.test(part);
-   const lang=/[A-Za-z]/.test(part)?'en-US':'uk-UA',last=runs[runs.length-1];
+   const runLang=/[A-Za-z]/.test(part)?'en-US':'uk-UA',last=runs[runs.length-1];
    if(!letters&&last){last.text+=part;last.end=re.lastIndex;continue;}
-   if(last&&last.lang===lang){last.text+=part;last.end=re.lastIndex;}
-   else runs.push({lang,text:part,start:m.index,end:re.lastIndex});
+   if(last&&last.lang===runLang){last.text+=part;last.end=re.lastIndex;}
+   else runs.push({lang:runLang,text:part,start:m.index,end:re.lastIndex});
   }
   return runs;
  }
- function selectVoice(lang){
-  const voices=window.speechSynthesis.getVoices()||[];
-  return voices.find(v=>v.lang.toLowerCase()===lang.toLowerCase())||
-   voices.find(v=>v.lang.toLowerCase().startsWith(lang.slice(0,2).toLowerCase()))||null;
+ function chooseVoice(locale){
+  const voices=synth.getVoices()||[],prefix=locale.slice(0,2).toLowerCase();
+  const matches=voices.filter(v=>String(v.lang||'').toLowerCase().startsWith(prefix));
+  if(!matches.length)return null;
+  const score=v=>{
+   const n=(v.name||'').toLowerCase();let s=0;
+   if(/natural|neural|premium|enhanced|online/.test(n))s+=100;
+   if(/google|microsoft|apple/.test(n))s+=35;
+   if(/compact|espeak|robot|synthetic/.test(n))s-=100;
+   if(v.default)s+=4;
+   if(v.localService===false)s+=8;
+   return s;
+  };
+  return matches.sort((a,b)=>score(b)-score(a))[0];
+ }
+ function speakWord(el){
+  if(!synth||!el)return;
+  halt();wordUtterance=true;state='playing';
+  const u=new SpeechSynthesisUtterance(el.textContent.trim());u.lang='en-US';
+  const v=chooseVoice('en-US');if(v)u.voice=v;
+  u.rate=.96;u.pitch=1;activeUtterance=u;el.classList.add('uart-speaking');setButton();
+  u.onend=()=>{el.classList.remove('uart-speaking');state='idle';activeUtterance=null;wordUtterance=false;setButton();};
+  u.onerror=()=>{el.classList.remove('uart-speaking');state='idle';activeUtterance=null;wordUtterance=false;setButton();};
+  synth.speak(u);
  }
  function speakNext(){
-  if(queueIndex>=queue.length){clearActive();listen.textContent='▶ '+d.labels.play;return;}
+  if(state!=='playing')return;
+  if(queueIndex>=queue.length){clearActive();state='idle';activeUtterance=null;setButton();return;}
   const item=queue[queueIndex++],u=new SpeechSynthesisUtterance(item.text);
-  u.lang=item.lang;u.rate=.92;u.pitch=1;
-  const voice=selectVoice(item.lang);if(voice)u.voice=voice;
+  u.lang=item.lang;u.rate=.98;u.pitch=1;
+  const v=chooseVoice(item.lang);if(v)u.voice=v;
+  activeUtterance=u;
   u.onboundary=e=>{
    if(e.name!=='word')return;
-   const pos=item.start+e.charIndex;
-   clearActive();
+   const pos=item.start+e.charIndex;clearActive();
    const active=Array.from(textBox.querySelectorAll('[data-start]')).find(el=>pos>=Number(el.dataset.start)&&pos<Number(el.dataset.end));
    if(active)active.classList.add('uart-speaking');
   };
-  u.onend=()=>{clearActive();speakNext();};
-  u.onerror=()=>{clearActive();speakNext();};
-  window.speechSynthesis.speak(u);
+  u.onend=()=>{clearActive();if(state==='playing')speakNext();};
+  u.onerror=()=>{clearActive();if(state==='playing')speakNext();};
+  synth.speak(u);
  }
  function play(){
-  halt();if(!('speechSynthesis'in window)){alert('Ваш браузер не підтримує озвучення.');return;}
-  queue=splitRuns(current.text);queueIndex=0;listen.textContent='Ⅱ '+d.labels.pause;speakNext();
+  if(!synth){alert(lang==='en'?'Speech is not supported by this browser.':'Ваш браузер не підтримує озвучення.');return;}
+  halt();queue=splitRuns(current.text);queueIndex=0;state='playing';setButton();speakNext();
  }
+ function localize(){
+  root.querySelector('.uart-reader-head h2').textContent=L.header;
+  root.querySelector('.uart-reader-head p').textContent=L.intro;
+  root.querySelector('.uart-reader-kicker').textContent='UA REELS TRAINER';
+  root.querySelector('.uart-reader-back').textContent=L.back;
+  root.querySelector('.uart-reader-footnote').textContent=L.foot;
+  root.querySelectorAll('.uart-card-open').forEach(x=>x.textContent=L.open);
+  root.querySelector('.uart-reader-toolbar .uart-reader-kicker').textContent=L.stories;
+  const offer=root.parentElement.querySelector('.uart-plan-offer');
+  if(offer){offer.querySelector('h3').textContent=L.plans;offer.querySelector('p').textContent=L.plansIntro;}
+  root.parentElement.querySelectorAll('.uart-plan-card .uart-button:not(.uart-button-light)').forEach(x=>x.textContent=L.buy);
+  root.parentElement.querySelectorAll('.uart-plan-card .uart-button-light').forEach(x=>x.textContent=L.bonus);
+  const locked=root.parentElement.querySelector('.uart-reader-locked');
+  if(locked&&locked.querySelector('h2')&&locked.querySelector('h2').textContent.includes('Підтверди')){locked.querySelector('h2').textContent=L.confirm;locked.querySelector('p').textContent=L.confirmText;}
+  else if(locked&&locked.querySelector('h2')){locked.querySelector('h2').textContent=L.expired;locked.querySelector('p').textContent=L.expiredText;}
+ }
+ localize();
  list.addEventListener('click',e=>{
+  const word=e.target.closest('.uart-english-word');
+  if(word){e.preventDefault();e.stopPropagation();speakWord(word);return;}
   const card=e.target.closest('[data-scene]');if(!card)return;
   current=d.scenes[card.dataset.scene];if(!current)return;
-  title.textContent=current.title;description.textContent=current.description;
-  textBox.textContent='';
+  title.textContent=current.title;description.textContent=current.description;textBox.textContent='';
   const re=/[A-Za-z]+(?:['’][A-Za-z]+)*(?:-[A-Za-z]+)*|[А-Яа-яЁёІіЇїЄєҐґ0-9]+|[^A-Za-zА-Яа-яЁёІіЇїЄєҐґ0-9]+/g;
   let m;while((m=re.exec(current.text))!==null){
    const span=document.createElement('span');span.textContent=m[0];span.dataset.start=m.index;span.dataset.end=re.lastIndex;
-   if(/[A-Za-z]/.test(m[0]))span.className='uart-english-word';
+   if(/[A-Za-z]/.test(m[0])){span.className='uart-english-word';span.tabIndex=0;span.setAttribute('role','button');span.title=lang==='en'?'Tap to hear this word':'Натисни, щоб прослухати слово';}
    textBox.appendChild(span);
   }
-  scene.className='uart-scene uart-theme-'+current.theme;
-  list.hidden=true;reader.hidden=false;halt();
+  scene.className='uart-scene uart-theme-'+current.theme;list.hidden=true;reader.hidden=false;halt();
  });
- listen.addEventListener('click',()=>{if(speechSynthesis.speaking&&!speechSynthesis.paused){speechSynthesis.pause();paused=true;listen.textContent='▶ Продовжити';}else if(paused){speechSynthesis.resume();paused=false;listen.textContent='Ⅱ '+d.labels.pause;}else play();});
+ textBox.addEventListener('click',e=>{const word=e.target.closest('.uart-english-word');if(word)speakWord(word);});
+ textBox.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList.contains('uart-english-word')){e.preventDefault();speakWord(e.target);}});
+ listen.addEventListener('click',()=>{
+  if(state==='paused'){synth.resume();state='playing';setButton();return;}
+  if(state==='playing'){synth.pause();state='paused';setButton();return;}
+  if(wordUtterance){synth.cancel();wordUtterance=false;}
+  play();
+ });
  stop.addEventListener('click',halt);
  back.addEventListener('click',()=>{halt();reader.hidden=true;list.hidden=false;});
- document.addEventListener('visibilitychange',()=>{if(document.hidden)halt();});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='playing'){synth.pause();state='paused';setButton();}});
+ if(synth)synth.onvoiceschanged=()=>{chooseVoice('uk-UA');chooseVoice('en-US');};
 }
 document.addEventListener('DOMContentLoaded',()=>document.querySelectorAll('[data-ua-reels-reader]').forEach(init));
 })();
