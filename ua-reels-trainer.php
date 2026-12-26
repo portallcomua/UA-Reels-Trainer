@@ -32,6 +32,7 @@ final class UA_Reels_Trainer {
 	private function __construct() {
 		$this->defaults = require UA_REELS_TRAINER_DIR . 'includes/default-topics.php';
 		add_shortcode( 'ua_reels_trainer', array( $this, 'shortcode' ) );
+		add_filter( 'gettext', array( $this, 'translate_strings' ), 10, 3 );
 		add_action( 'wp_enqueue_scripts', array( $this, 'assets' ) );
 		add_action( 'admin_menu', array( $this, 'menu' ) );
 		add_action( 'admin_post_ua_reels_save_topics', array( $this, 'save_topics' ) );
@@ -98,6 +99,31 @@ final class UA_Reels_Trainer {
 	}
 	private function client_pro( $uid ) { return $this->trial_active( $uid ) || $this->client_paid( $uid ); }
 
+	public function translate_strings( $translated, $original, $domain ) {
+		if ( 'ua-reels-trainer' !== $domain || 0 === strpos( determine_locale(), 'uk' ) ) { return $translated; }
+		$map = array(
+			'Тренажер англійської' => 'English listening trainer',
+			'Увійдіть або зареєструйтеся, щоб почати заняття.' => 'Log in or register to start practising.',
+			'Увійти' => 'Log in', 'Реєстрація' => 'Register',
+			'Англійська на слух' => 'English listening practice',
+			'Слухайте. Повторюйте. Запам’ятовуйте.' => 'Listen. Repeat. Remember.',
+			'фраз' => 'phrases', 'Ще 5 тематичних наборів' => '5 more topic collections',
+			'Доступ надається після активації підписки' => 'Access is available with an active subscription',
+			'Теми' => 'Topics', 'Прослухайте фразу та повторіть уголос' => 'Listen to the phrase and repeat it aloud',
+			'Приховати текст' => 'Hide text', 'Показати текст' => 'Show text',
+			'Слухати' => 'Listen', 'Пауза' => 'Pause', 'Повторити' => 'Repeat',
+			'Наступна фраза' => 'Next phrase',
+			'Озвучення використовує голоси вашого браузера або пристрою. Наявність англійського голосу залежить від системи.' => 'Speech uses voices available in your browser or device. English voice availability depends on your system.',
+			'Редагуйте готові тематичні набори англійських фраз. Перекладу та особистих словників у плагіні немає.' => 'Manage the ready-made English phrase collections. The plugin does not include translation or personal dictionaries.',
+			'Запуски' => 'Sessions started', 'Завершення' => 'Completions', 'Теми' => 'Topics',
+			'Навчальні набори' => 'Learning collections', 'Назва' => 'Title', 'Іконка' => 'Icon',
+			'Фрази англійською — кожна з нового рядка' => 'English phrases — one per line',
+			'Зберегти набори' => 'Save collections', 'Налаштування' => 'Settings',
+			'Клієнтський сервіс UAPM:' => 'UAPM client service:',
+		);
+		return isset( $map[ $original ] ) ? $map[ $original ] : $translated;
+	}
+	
 	public function shortcode() {
 		if ( ! is_user_logged_in() ) {
 			return '<div class="uart-login"><h2>' . esc_html__( 'Тренажер англійської', 'ua-reels-trainer' ) . '</h2><p>' . esc_html__( 'Увійдіть або зареєструйтеся, щоб почати заняття.', 'ua-reels-trainer' ) . '</p><a class="uart-button" href="' . esc_url( wp_login_url( get_permalink() ) ) . '">' . esc_html__( 'Увійти', 'ua-reels-trainer' ) . '</a> <a class="uart-button uart-button-light" href="' . esc_url( wp_registration_url() ) . '">' . esc_html__( 'Реєстрація', 'ua-reels-trainer' ) . '</a></div>';
