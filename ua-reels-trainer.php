@@ -97,8 +97,7 @@ final class UA_Reels_Trainer {
 	private function trial_active( $uid ) {
 		$start = (int) get_user_meta( $uid, '_ua_reels_trial_started', true );
 		if ( ! $start ) { $start = time(); update_user_meta( $uid, '_ua_reels_trial_started', $start ); }
-		$billing = get_option( 'uart_client_billing', array() );
-		$trial_days = isset( $billing['trial_days'] ) ? absint( $billing['trial_days'] ) : 5;
+		$trial_days = 5;
 		return $trial_days > 0 && ( time() - $start ) < $trial_days * DAY_IN_SECONDS;
 	}
 	private function client_paid( $uid ) {
