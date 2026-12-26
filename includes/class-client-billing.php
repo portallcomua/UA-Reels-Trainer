@@ -24,7 +24,7 @@ final class UA_Reels_Trainer_Client_Billing {
  public static function defaults(){ return array(
   'trial_days'=>30,
   'plans'=>array(
-   'monthly'=>array('enabled'=>1,'name'=>'Місячний доступ','duration'=>30,'amount'=>'4.99','currency'=>'USD','freemius_plan_id'=>'','checkout_url'=>''),
+   'monthly'=>array('enabled'=>1,'name'=>'Місячний доступ','duration'=>30,'amount'=>'0.00','currency'=>'USD','freemius_plan_id'=>'','checkout_url'=>''),
    'lifetime'=>array('enabled'=>1,'name'=>'Довічний доступ','duration'=>0,'amount'=>'33.40','currency'=>'USD','freemius_plan_id'=>'','checkout_url'=>'')
   ),
   'freemius'=>array('enabled'=>0,'product_id'=>'','secret_key'=>''),
