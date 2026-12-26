@@ -84,9 +84,7 @@ final class UA_Reels_Trainer_Partners {
  private function referral_code($uid) {
   $code = (string) get_user_meta($uid, '_uart_referral_code', true);
   if (!$code) {
-   $code = strtolower(wp_generate_password(10, false, false));
-   $code = preg_replace('/[^a-z0-9]/', '', $code);
-   if (strlen($code) < 8) $code = strtolower(wp_generate_password(12, false, false));
+   do { $code = strtolower(wp_generate_password(12, false, false)); $code = preg_replace('/[^a-z0-9]/', '', $code); } while (strlen($code) < 8 || $this->user_by_code($code));
    update_user_meta($uid, '_uart_referral_code', $code);
   }
   return $code;
@@ -123,6 +121,8 @@ final class UA_Reels_Trainer_Partners {
   if (!$partner || $partner === (int)$uid) return;
   update_user_meta($uid, '_uart_referrer_id', $partner);
   update_user_meta($uid, '_uart_referral_attached_at', time());
+  setcookie('uart_ref', '', time()-DAY_IN_SECONDS, COOKIEPATH ?: '/', defined('COOKIE_DOMAIN') && COOKIE_DOMAIN ? COOKIE_DOMAIN : '', is_ssl(), true);
+  unset($_COOKIE['uart_ref']);
  }
 
  private function add_entry($data) {
@@ -236,6 +236,7 @@ final class UA_Reels_Trainer_Partners {
   $discount = $this->balance($uid, 'discount', 'USD');
   $q = new WP_User_Query(array('meta_key'=>'_uart_referrer_id','meta_value'=>$uid,'count_total'=>true,'fields'=>'ID','number'=>1));
   $referrals = (int)$q->get_total();
+  $ref_users = get_users(array('meta_key'=>'_uart_referrer_id','meta_value'=>$uid,'number'=>50,'orderby'=>'registered','order'=>'DESC'));
   global $wpdb; $t=$this->ledger_table();
   $entries=$wpdb->get_results($wpdb->prepare("SELECT * FROM $t WHERE partner_id=%d ORDER BY id DESC LIMIT 8",$uid));
   ob_start(); ?>
@@ -266,6 +267,11 @@ final class UA_Reels_Trainer_Partners {
     <label style="display:block;margin:8px 0">PayPal email: <input type="email" name="paypal_email" required></label>
     <button class="uart-button" type="submit">Запросити виплату</button><small style="display:block;margin-top:5px">Мінімальна виплата — $<?php echo esc_html(self::MIN_PAYOUT); ?>. Запити перевіряє адміністратор.</small>
    </form><?php else : ?><p><small>Для запиту грошової виплати потрібно накопичити щонайменше $<?php echo esc_html(self::MIN_PAYOUT); ?>.</small></p><?php endif; ?>
+   <h4>Мої реферали</h4>
+   <?php if ($ref_users) : ?><table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">Користувач</th><th style="text-align:left">Реєстрація</th><th style="text-align:left">Статус</th></tr></thead><tbody>
+   <?php foreach($ref_users as $ru) : $ra=get_user_meta($ru->ID,'_ua_reels_client_access',true);$active=is_array($ra)&&($ra['status']??'')==='active'&&(!empty($ra['lifetime'])||(int)($ra['expires']??0)>time()); ?>
+   <tr><td><?php echo esc_html($ru->display_name.' ('.$ru->user_email.')'); ?></td><td><?php echo esc_html(mysql2date('Y-m-d',$ru->user_registered)); ?></td><td><?php echo $active?'Оплатив':'Ще не оплатив'; ?></td></tr>
+   <?php endforeach; ?></tbody></table><?php else : ?><p>Поки що запрошених користувачів немає.</p><?php endif; ?>
    <h4>Останні операції</h4>
    <?php if ($entries) : ?><table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">Операція</th><th style="text-align:right">Сума</th><th style="text-align:left">Статус</th><th style="text-align:left">Дата</th></tr></thead><tbody>
    <?php foreach($entries as $e) : ?><tr><td><?php echo esc_html($e->description ?: $e->entry_type); ?></td><td style="text-align:right"><?php echo esc_html(number_format((float)$e->amount,2).' '.$e->currency); ?></td><td><?php echo esc_html($e->status); ?></td><td><?php echo esc_html(mysql2date('Y-m-d',$e->created_at)); ?></td></tr><?php endforeach; ?>
@@ -291,9 +297,11 @@ final class UA_Reels_Trainer_Partners {
   $uid=get_current_user_id(); $amount=round((float)($_POST['amount']??0),2);
   if ($amount<=0 || $this->balance($uid,'cash','USD')+0.0001<$amount) wp_die('Insufficient balance',400);
   $key=wp_generate_uuid4();
+  $wpdb->query('START TRANSACTION');
   $a=$this->add_entry(array('partner_id'=>$uid,'wallet'=>'cash','entry_type'=>'conversion_out','amount'=>-$amount,'currency'=>'USD','entry_key'=>'convert-out:'.$key,'description'=>'Converted to discount balance'));
   $b=$this->add_entry(array('partner_id'=>$uid,'wallet'=>'discount','entry_type'=>'conversion_in','amount'=>$amount,'currency'=>'USD','entry_key'=>'convert-in:'.$key,'description'=>'Converted from cash balance'));
-  if (!$a || !$b) wp_die('Could not convert balance',500);
+  if (!$a || !$b) {$wpdb->query('ROLLBACK');wp_die('Could not convert balance',500);}
+  $wpdb->query('COMMIT');
   wp_safe_redirect(wp_get_referer() ?: home_url('/')); exit;
  }
 
@@ -307,7 +315,8 @@ final class UA_Reels_Trainer_Partners {
   $key='payout-reserve:'.wp_generate_uuid4();
   $entry=$this->add_entry(array('partner_id'=>$uid,'wallet'=>'cash','entry_type'=>'payout_reserve','amount'=>-$amount,'currency'=>'USD','status'=>'reserved','entry_key'=>$key,'description'=>'Reserved for payout request'));
   if (!$entry) wp_die('Could not reserve balance',500);
-  $wpdb->insert($this->payouts_table(),array('partner_id'=>$uid,'amount'=>$amount,'currency'=>'USD','paypal_email'=>$email,'status'=>'pending','ledger_entry_id'=>$entry,'admin_note'=>'','created_at'=>gmdate('Y-m-d H:i:s'),'updated_at'=>gmdate('Y-m-d H:i:s')));
+  $saved=$wpdb->insert($this->payouts_table(),array('partner_id'=>$uid,'amount'=>$amount,'currency'=>'USD','paypal_email'=>$email,'status'=>'pending','ledger_entry_id'=>$entry,'admin_note'=>'','created_at'=>gmdate('Y-m-d H:i:s'),'updated_at'=>gmdate('Y-m-d H:i:s')));
+  if(!$saved){$wpdb->update($this->ledger_table(),array('status'=>'cancelled'),array('id'=>$entry));wp_die('Could not save payout request',500);}
   wp_safe_redirect(wp_get_referer() ?: home_url('/')); exit;
  }
 
