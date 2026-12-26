@@ -37,6 +37,7 @@ final class UA_Reels_Trainer {
 		$this->defaults = require UA_REELS_TRAINER_DIR . 'includes/default-topics.php';
 		UA_Reels_Trainer_Client_Billing::instance();
 		UA_Reels_Trainer_Assessment::instance();
+		UA_Reels_Trainer_Reader::instance();
 		add_shortcode( 'ua_reels_trainer', array( $this, 'shortcode' ) );
 		add_filter( 'gettext', array( $this, 'translate_strings' ), 10, 3 );
 		add_action( 'wp_enqueue_scripts', array( $this, 'assets' ) );
