@@ -101,7 +101,7 @@ function init(root){
   root.querySelectorAll('.uart-card-open').forEach(x=>x.textContent=L.open);
   root.querySelector('.uart-reader-toolbar .uart-reader-kicker').textContent=L.stories;
   const offer=root.parentElement.querySelector('.uart-plan-offer');
-  if(offer){offer.querySelector('h3').textContent=L.plans;offer.querySelector('p').textContent=L.plansIntro;}
+  if(offer){const h=offer.querySelector('h3'),p=offer.querySelector('.uart-accordion-content>p');if(h)h.textContent=L.plans;if(p)p.textContent=L.plansIntro;}
   root.parentElement.querySelectorAll('.uart-plan-card .uart-button:not(.uart-button-light)').forEach(x=>x.textContent=L.buy);
   root.parentElement.querySelectorAll('.uart-plan-card .uart-button-light').forEach(x=>x.textContent=L.bonus);
   const locked=root.parentElement.querySelector('.uart-reader-locked');
@@ -110,6 +110,9 @@ function init(root){
  }
  function showAuthGate(){
   const gate=root.querySelector('.uart-auth-gate');if(!gate)return;
+  const expired=d.accessState==='expired';
+  const reg=gate.querySelector('.uart-auth-register'),login=gate.querySelector('.uart-auth-login'),plans=gate.querySelector('.uart-expired-plans');
+  if(reg)reg.hidden=expired;if(login)login.hidden=expired;if(plans)plans.hidden=!expired;
   const returnUrl=new URL(window.location.href);returnUrl.searchParams.set('uart_scene',currentKey);returnUrl.searchParams.set('uart_direction',d.direction);
   const register=new URL(d.registerUrl,window.location.origin);register.searchParams.set('redirect_to',returnUrl.toString());
   const login=new URL(d.loginUrl,window.location.origin);login.searchParams.set('redirect_to',returnUrl.toString());
