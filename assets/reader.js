@@ -8,26 +8,40 @@ function init(root){
  const textBox=root.querySelector('.uart-mixed-text'),back=root.querySelector('.uart-reader-back');
  const listen=root.querySelector('.uart-listen'),stop=root.querySelector('.uart-stop');
  let current=null,queue=[],queueIndex=0,paused=false;
- function halt(){if(window.speechSynthesis)window.speechSynthesis.cancel();queue=[];queueIndex=0;paused=false;listen.textContent='▶ '+d.labels.play;}
- function languageOf(part){return /[A-Za-z]/.test(part)?'en-US':'uk-UA';}
+ function clearActive(){textBox.querySelectorAll('.uart-speaking').forEach(x=>x.classList.remove('uart-speaking'));}
+ function halt(){if(window.speechSynthesis)window.speechSynthesis.cancel();queue=[];queueIndex=0;paused=false;clearActive();listen.textContent='▶ '+d.labels.play;}
  function splitRuns(text){
-  const matches=text.match(/[A-Za-z]+(?:['’][A-Za-z]+)*(?:-[A-Za-z]+)*|[А-Яа-яЁёІіЇїЄєҐґ0-9]+|[^A-Za-zА-Яа-яЁёІіЇїЄєҐґ0-9]+/g)||[];
-  const runs=[];
-  matches.forEach(part=>{
-   if(!/[A-Za-zА-Яа-яЁёІіЇїЄєҐґ]/.test(part)){if(runs.length)runs[runs.length-1].text+=part;else runs.push({lang:'uk-UA',text:part});return;}
+  const re=/[A-Za-z]+(?:['’][A-Za-z]+)*(?:-[A-Za-z]+)*|[А-Яа-яЁёІіЇїЄєҐґ0-9]+|[^A-Za-zА-Яа-яЁёІіЇїЄєҐґ0-9]+/g;
+  const runs=[];let m;
+  while((m=re.exec(text))!==null){
+   const part=m[0],letters=/[A-Za-zА-Яа-яЁёІіЇїЄєҐґ]/.test(part);
    const lang=/[A-Za-z]/.test(part)?'en-US':'uk-UA',last=runs[runs.length-1];
-   if(last&&last.lang===lang)last.text+=part;else runs.push({lang,text:part});
-  });
+   if(!letters&&last){last.text+=part;last.end=re.lastIndex;continue;}
+   if(last&&last.lang===lang){last.text+=part;last.end=re.lastIndex;}
+   else runs.push({lang,text:part,start:m.index,end:re.lastIndex});
+  }
   return runs;
  }
+ function selectVoice(lang){
+  const voices=window.speechSynthesis.getVoices()||[];
+  return voices.find(v=>v.lang.toLowerCase()===lang.toLowerCase())||
+   voices.find(v=>v.lang.toLowerCase().startsWith(lang.slice(0,2).toLowerCase()))||null;
+ }
  function speakNext(){
-  if(queueIndex>=queue.length){listen.textContent='▶ '+d.labels.play;return;}
+  if(queueIndex>=queue.length){clearActive();listen.textContent='▶ '+d.labels.play;return;}
   const item=queue[queueIndex++],u=new SpeechSynthesisUtterance(item.text);
-  u.lang=item.lang;u.rate=.94;u.pitch=1;
-  const voices=speechSynthesis.getVoices()||[];
-  const voice=voices.find(v=>v.lang.toLowerCase()===item.lang.toLowerCase())||voices.find(v=>v.lang.toLowerCase().startsWith(item.lang.slice(0,2).toLowerCase()));
-  if(voice)u.voice=voice;
-  u.onend=speakNext;u.onerror=speakNext;speechSynthesis.speak(u);
+  u.lang=item.lang;u.rate=.92;u.pitch=1;
+  const voice=selectVoice(item.lang);if(voice)u.voice=voice;
+  u.onboundary=e=>{
+   if(e.name!=='word')return;
+   const pos=item.start+e.charIndex;
+   clearActive();
+   const active=Array.from(textBox.querySelectorAll('[data-start]')).find(el=>pos>=Number(el.dataset.start)&&pos<Number(el.dataset.end));
+   if(active)active.classList.add('uart-speaking');
+  };
+  u.onend=()=>{clearActive();speakNext();};
+  u.onerror=()=>{clearActive();speakNext();};
+  window.speechSynthesis.speak(u);
  }
  function play(){
   halt();if(!('speechSynthesis'in window)){alert('Ваш браузер не підтримує озвучення.');return;}
@@ -37,8 +51,13 @@ function init(root){
   const card=e.target.closest('[data-scene]');if(!card)return;
   current=d.scenes[card.dataset.scene];if(!current)return;
   title.textContent=current.title;description.textContent=current.description;
-  textBox.textContent='';const words=current.text.match(/[A-Za-z]+(?:['’][A-Za-z]+)*(?:-[A-Za-z]+)*|[^A-Za-z]+/g)||[current.text];
-  words.forEach(part=>{const span=document.createElement('span');span.textContent=part;if(/[A-Za-z]/.test(part))span.className='uart-english-word';textBox.appendChild(span);});
+  textBox.textContent='';
+  const re=/[A-Za-z]+(?:['’][A-Za-z]+)*(?:-[A-Za-z]+)*|[А-Яа-яЁёІіЇїЄєҐґ0-9]+|[^A-Za-zА-Яа-яЁёІіЇїЄєҐґ0-9]+/g;
+  let m;while((m=re.exec(current.text))!==null){
+   const span=document.createElement('span');span.textContent=m[0];span.dataset.start=m.index;span.dataset.end=re.lastIndex;
+   if(/[A-Za-z]/.test(m[0]))span.className='uart-english-word';
+   textBox.appendChild(span);
+  }
   scene.className='uart-scene uart-theme-'+current.theme;
   list.hidden=true;reader.hidden=false;halt();
  });
