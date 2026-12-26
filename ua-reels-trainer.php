@@ -115,6 +115,7 @@ final class UA_Reels_Trainer {
 		) );
 		ob_start(); ?>
 		<div class="uart-app" data-ua-reels-app>
+			<?php $this->frontend_ad(); ?>
 			<div class="uart-shell">
 				<header class="uart-heading"><span class="uart-kicker">UA REELS TRAINER</span><h2><?php esc_html_e( 'Англійська на слух', 'ua-reels-trainer' ); ?></h2><p><?php esc_html_e( 'Слухайте. Повторюйте. Запам’ятовуйте.', 'ua-reels-trainer' ); ?></p></header>
 				<div class="uart-topic-grid">
@@ -173,6 +174,13 @@ final class UA_Reels_Trainer {
 		}
 		if ( $clean ) { update_option( 'ua_reels_trainer_topics', $clean, false ); }
 		wp_safe_redirect( add_query_arg( 'updated', '1', admin_url( 'admin.php?page=' . self::SLUG ) ) ); exit;
+	}
+	private function frontend_ad() {
+		$r = wp_safe_remote_get( 'https://uaserver.pp.ua/wp-json/uapm/v1/ad/ua-reels-trainer-clients', array( 'timeout' => 4, 'headers' => array( 'Accept' => 'application/json' ) ) );
+		if ( is_wp_error( $r ) || 200 !== (int) wp_remote_retrieve_response_code( $r ) ) { return; }
+		$a = json_decode( wp_remote_retrieve_body( $r ), true );
+		if ( empty( $a['active'] ) || empty( $a['html'] ) ) { return; }
+		echo '<div class="uart-ad-slot">' . wp_kses_post( $a['html'] ) . '</div>';
 	}
 	public function admin_ad() {
 		if ( ! is_admin() || ! current_user_can( 'manage_options' ) || ! function_exists( 'get_current_screen' ) ) { return; }
@@ -238,6 +246,6 @@ final class UA_Reels_Trainer_Updater {
 	}
 	public static function refresh() { if ( current_user_can( 'update_plugins' ) ) { delete_transient( self::CACHE ); if ( function_exists( 'wp_update_plugins' ) ) { wp_update_plugins(); } } }
 	public static function fix_dir( $source, $remote_source, $upgrader, $hook_extra ) {
-		if ( empty( $hook_extra['plugin'] ) || self::PLUGIN !== $hook_extra['plugin'] ) { return $source; } $expected = trailingslashit( $remote_source ) . 'UA-Reels-Trainer/'; return is_dir( $expected ) ? $expected : $source;
+		if ( empty( $hook_extra['plugin'] ) || self::PLUGIN !== $hook_extra['plugin'] ) { return $source; } $expected = trailingslashit( $remote_source ) . 'ua-reels-trainer/'; return is_dir( $expected ) ? $expected : $source;
 	}
 }
