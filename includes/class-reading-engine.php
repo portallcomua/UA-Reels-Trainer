@@ -57,7 +57,7 @@ final class UA_Reels_Trainer_Reader {
    <?php if(!$pro): ?><div class="uart-story-card"><strong>Більше історій у PRO</strong><p>Відкрийте повну бібліотеку читання.</p><?php echo UA_Reels_Trainer_Client_Billing::instance()->render_plans(); ?></div><?php endif; ?>
    </div>
    <section class="uart-reader" hidden>
-    <div class="uart-reader-toolbar"><button type="button" class="uart-reader-back">← Усі історії</button><button type="button" data-reader-mode="guided" aria-pressed="true">З перекладом</button><button type="button" data-reader-mode="clean" aria-pressed="false">Чистий текст</button></div>
+    <div class="uart-reader-toolbar"><button type="button" class="uart-reader-back">← Усі історії</button><button type="button" data-reader-mode="guided" aria-pressed="true">Обидва варіанти</button><button type="button" data-reader-mode="clean" aria-pressed="false">Лише чистий текст</button></div>
     <h3 class="uart-reader-title"></h3><div class="uart-reader-level"></div>
     <div class="uart-guided"></div><div class="uart-clean" hidden></div>
     <div class="uart-reader-actions"><button type="button" class="uart-prev">← Попередній фрагмент</button><button type="button" class="uart-listen">🔊 Прослухати фрагмент</button><button type="button" class="uart-stop">Зупинити</button><button type="button" class="uart-next">Наступний фрагмент →</button></div>
