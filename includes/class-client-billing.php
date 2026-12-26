@@ -37,6 +37,7 @@ final class UA_Reels_Trainer_Client_Billing {
   add_action('admin_post_uart_billing_export',array($this,'export_csv'));
   add_action('admin_post_uart_billing_checkout',array($this,'checkout'));
   add_action('rest_api_init',array($this,'routes'));
+  if(get_option('uart_client_billing_db_version')!== '1.1.0'){ self::activate(); update_option('uart_client_billing_db_version','1.1.0',false); }
  }
  public function menu(){ add_submenu_page('ua-reels-trainer','Оплати учнів','Оплати учнів','manage_options','uart-client-billing',array($this,'page')); }
  public function page(){
