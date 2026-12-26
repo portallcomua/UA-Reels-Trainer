@@ -63,8 +63,8 @@ final class UA_Reels_Trainer_Partners {
    KEY partner_id (partner_id),
    KEY status (status)
   ) $c;");
-  if (!get_option(self::OPTION)) add_option(self::OPTION, array('attribution_days'=>30,'payout_minimum'=>20,'terms_version'=>'1.0'), '', 'no');
-  else update_option(self::OPTION,wp_parse_args(get_option(self::OPTION,array()),array('attribution_days'=>30,'payout_minimum'=>20,'terms_version'=>'1.0')),false);
+  if (!get_option(self::OPTION)) add_option(self::OPTION, array('attribution_days'=>30,'payout_minimum'=>20,'terms_version'=>'1.0','payout_schedule_note'=>'Виплата після фактичного отримання коштів від Freemius.','payout_earliest_date'=>''), '', 'no');
+  else update_option(self::OPTION,wp_parse_args(get_option(self::OPTION,array()),array('attribution_days'=>30,'payout_minimum'=>20,'terms_version'=>'1.0','payout_schedule_note'=>'Виплата після фактичного отримання коштів від Freemius.','payout_earliest_date'=>'')),false);
   update_option('uart_partner_db_version', self::DB_VERSION, false);
  }
 
@@ -101,7 +101,7 @@ final class UA_Reels_Trainer_Partners {
   $key=hash('sha256',wp_salt('auth'),true);
   return (string)openssl_decrypt(substr($raw,16),'AES-256-CBC',$key,OPENSSL_RAW_DATA,substr($raw,0,16));
  }
- private function settings(){return wp_parse_args(get_option(self::OPTION,array()),array('attribution_days'=>30,'payout_minimum'=>20,'terms_version'=>'1.0','payout_schedule_note'=>'Виплата після фактичного отримання коштів від Freemius.','payout_earliest_date'=>'));}
+ private function settings(){return wp_parse_args(get_option(self::OPTION,array()),array('attribution_days'=>30,'payout_minimum'=>20,'terms_version'=>'1.0','payout_schedule_note'=>'Виплата після фактичного отримання коштів від Freemius.','payout_earliest_date'=>''));}
  public function save_admin_settings(){
   if(!current_user_can('manage_options'))wp_die('Forbidden',403);check_admin_referer('uart_partner_settings_save');
   $s=$this->settings();$s['payout_minimum']=max(1,min(10000,(float)($_POST['payout_minimum']??20)));
@@ -377,7 +377,7 @@ final class UA_Reels_Trainer_Partners {
   $pending=$wpdb->get_results("SELECT order_id,MAX(created_at) created_at,SUM(amount) amount,MAX(currency) currency,COUNT(*) commissions FROM ".$this->ledger_table()." WHERE entry_type='commission' AND status='pending_funds' GROUP BY order_id ORDER BY MAX(id) DESC LIMIT 100");
   $settings=$this->settings();
   echo '<div class="wrap"><h1>Партнерська програма</h1><p>Комісія: <strong>20% / 2%</strong>. Грошові нарахування доступні лише після фактичного надходження коштів продавцю.</p>';
-  echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'" style="background:#fff;border:1px solid #ccd0d4;padding:14px;margin:14px 0"><input type="hidden" name="action" value="uart_partner_settings_save">';wp_nonce_field('uart_partner_settings_save');echo '<h2>Налаштування виплат</h2><p>Мінімальна сума USD <input type="number" min="1" step="1" name="payout_minimum" value="'.esc_attr($settings['payout_minimum']).'"></p><p>Версія умов <input name="terms_version" value="'.esc_attr($settings['terms_version']).'"></p><p>Пояснення графіка / надходження коштів<br><input class="large-text" name="payout_schedule_note" value="'.esc_attr($settings['payout_schedule_note']).'"></p><button class="button button-primary">Зберегти</button></form>';
+  echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'" style="background:#fff;border:1px solid #ccd0d4;padding:14px;margin:14px 0"><input type="hidden" name="action" value="uart_partner_settings_save">';wp_nonce_field('uart_partner_settings_save');echo '<h2>Налаштування виплат</h2><p>Мінімальна сума USD <input type="number" min="1" step="1" name="payout_minimum" value="'.esc_attr($settings['payout_minimum']).'"></p><p>Версія умов <input name="terms_version" value="'.esc_attr($settings['terms_version']).'"></p><p>Найраніша дата виплат (орієнтир) <input type="date" name="payout_earliest_date" value="'.esc_attr($settings['payout_earliest_date']).'"></p><p>Пояснення графіка / надходження коштів<br><input class="large-text" name="payout_schedule_note" value="'.esc_attr($settings['payout_schedule_note']).'"></p><button class="button button-primary">Зберегти</button></form>';
   echo '<h2>Комісії, очікують фактичного надходження коштів</h2><p>Підтверджуй замовлення лише після реального надходження коштів від Freemius.</p><table class="widefat striped"><tr><th>Замовлення</th><th>Комісії</th><th>Сума</th><th>Дата</th><th>Підтвердження</th></tr>';
   foreach($pending as $row){echo '<tr><td>'.esc_html($row->order_id).'</td><td>'.absint($row->commissions).'</td><td>'.esc_html($row->amount.' '.$row->currency).'</td><td>'.esc_html($row->created_at).'</td><td><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="uart_partner_funds_received"><input type="hidden" name="order_id" value="'.esc_attr($row->order_id).'">';wp_nonce_field('uart_partner_funds_'.$row->order_id);echo '<input name="note" placeholder="Коментар / дата надходження"><button class="button button-primary">Кошти отримано</button></form></td></tr>';}
   echo '</table>';
