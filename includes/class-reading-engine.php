@@ -150,7 +150,7 @@ final class UA_Reels_Trainer_Reader {
      <h3><?php echo $en?'Check your understanding':'Перевір себе'; ?></h3>
      <p><?php echo $direction==='uk-en'?($en?'Retell the story in Ukrainian.':'Переказуй історію українською.') : ($en?'Retell the story in English.':'Переказуй історію англійською.'); ?></p>
      <textarea class="uart-assessment-answer" rows="5" placeholder="<?php echo esc_attr($en?'Write or dictate your retelling…':'Напиши або надиктуй свій переказ…'); ?>"></textarea>
-     <div class="uart-assessment-controls"><button type="button" class="uart-assessment-mic"><?php echo $en?'🎙 Dictate':'🎙 Надиктувати'; ?></button><button type="button" class="uart-assessment-submit"><?php echo $en?'Check my answer':'Перевірити відповідь'; ?></button></div>
+     <div class="uart-assessment-controls"><button type="button" class="uart-assessment-mic"><?php echo $en?'🎙 Dictate':'🎙 Надиктувати'; ?></button><button type="button" class="uart-assessment-submit"><?php echo $en?'Check my answer':'Перевірити відповідь'; ?></button><button type="button" class="uart-mark-complete"><?php echo $en?'Mark lesson complete':'Позначити урок пройденим'; ?></button></div>
      <p class="uart-assessment-status" aria-live="polite"></p><div class="uart-assessment-result" hidden></div>
     </section></article>
    </section>
