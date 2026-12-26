@@ -64,7 +64,7 @@ final class UA_Reels_Trainer_Reader {
    if(is_array($paid)&&!empty($paid['expires'])){
     $expiry=(int)$paid['expires'];$key=(string)$expiry;
     if($expiry>time()&&$expiry-time()<=3*DAY_IN_SECONDS&&get_user_meta($uid,'_uart_paid_reminder_sent',true)!==$key){
-     wp_mail($email,'Твій доступ UA Reels Trainer скоро завершиться',"Нагадуємо: доступ завершується ".wp_date('d.m.Y',$expiry).". Обери наступний пакет, щоб продовжити навчання: ".home_url('/'));
+     wp_mail($email,'Твій доступ UA Reels Trainer скоро завершиться',"Нагадуємо: доступ завершується ".wp_date('d.m.Y',$expiry).". Обери наступний пакет, щоб продовжити навчання: ". $this->trainer_url());
      update_user_meta($uid,'_uart_paid_reminder_sent',$key);
     }elseif($expiry<=time()&&get_user_meta($uid,'_uart_paid_expired_notice_sent',true)!==$key){
      wp_mail($email,'Термін доступу UA Reels Trainer завершився',"Твій доступ завершився. Акаунт і прогрес збережені. Обери новий пакет, щоб продовжити: ".home_url('/'));
