@@ -126,7 +126,7 @@ final class UA_Reels_Trainer_Reader {
    $text=sanitize_textarea_field($s['text']??'');if($text==='')continue;
    $public[$key]=array('title'=>sanitize_text_field($s['title']??$key),'theme'=>sanitize_key($s['theme']??'city'),'description'=>sanitize_text_field($s['description']??''),'text'=>$text);
   }
-  wp_localize_script('uart-reader','UARtReader',array('scenes'=>$public,'direction'=>$direction,'startScene'=>sanitize_key(wp_unslash($_GET['uart_scene']??'')),'labels'=>array('play'=>'Прослухати','pause'=>'Пауза','stop'=>'Зупинити')));
+  wp_localize_script('uart-reader','UARtReader',array('scenes'=>$public,'direction'=>$direction,'startScene'=>sanitize_key(wp_unslash($_GET['uart_scene']??'')),'assessment'=>UA_Reels_Trainer_Assessment::instance()->frontend_data($uid,$direction),'labels'=>array('play'=>'Прослухати','pause'=>'Пауза','stop'=>'Зупинити')));
   ob_start(); ?>
   <?php if(!$has_access): ?>
   <div class="uart-reader-locked">
@@ -144,7 +144,14 @@ final class UA_Reels_Trainer_Reader {
    </div>
    <section class="uart-reader" hidden>
     <div class="uart-reader-toolbar"><button type="button" class="uart-reader-back"><?php echo $en?'← All stories':'← Усі історії'; ?></button><span class="uart-reader-kicker">MIXED LANGUAGE STORY</span></div>
-    <article class="uart-scene"><div class="uart-scene-overlay"></div><div class="uart-scene-content"><h3 class="uart-reader-title"></h3><p class="uart-scene-description"></p><div class="uart-mixed-text" aria-live="polite"></div></div><div class="uart-reader-actions"><button type="button" class="uart-listen"><?php echo $en?'▶ Listen':'▶ Прослухати'; ?></button><button type="button" class="uart-stop"><?php echo $en?'■ Stop':'■ Зупинити'; ?></button></div></article>
+    <article class="uart-scene"><div class="uart-scene-overlay"></div><div class="uart-scene-content"><h3 class="uart-reader-title"></h3><p class="uart-scene-description"></p><div class="uart-mixed-text" aria-live="polite"></div></div><div class="uart-reader-actions"><button type="button" class="uart-listen"><?php echo $en?'▶ Listen':'▶ Прослухати'; ?></button><button type="button" class="uart-stop"><?php echo $en?'■ Stop':'■ Зупинити'; ?></button></div>
+    <section class="uart-assessment" aria-label="Перевірка знань">
+     <h3><?php echo $en?'Check your understanding':'Перевір себе'; ?></h3>
+     <p><?php echo $direction==='uk-en'?($en?'Retell the story in Ukrainian.':'Переказуй історію українською.') : ($en?'Retell the story in English.':'Переказуй історію англійською.'); ?></p>
+     <textarea class="uart-assessment-answer" rows="5" placeholder="<?php echo esc_attr($en?'Write or dictate your retelling…':'Напиши або надиктуй свій переказ…'); ?>"></textarea>
+     <div class="uart-assessment-controls"><button type="button" class="uart-assessment-mic"><?php echo $en?'🎙 Dictate':'🎙 Надиктувати'; ?></button><button type="button" class="uart-assessment-submit"><?php echo $en?'Check my answer':'Перевірити відповідь'; ?></button></div>
+     <p class="uart-assessment-status" aria-live="polite"></p><div class="uart-assessment-result" hidden></div>
+    </section></article>
    </section>
    <p class="uart-reader-footnote"><?php echo $en?'Tap an underlined English word to hear it separately. Voice quality depends on voices available on your device.':'Натисни на підкреслене англійське слово, щоб прослухати його окремо. Якість голосу залежить від голосів, доступних на пристрої.'; ?></p>
    <?php if($trial_expiry && !$this->paid_access(get_current_user_id())): ?><p class="uart-trial-note"><?php echo $en?'Trial access active until ':'Пробний доступ активний до '; ?><?php echo esc_html(wp_date('d.m.Y',$trial_expiry)); ?>.</p><?php endif; ?>
