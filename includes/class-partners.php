@@ -260,9 +260,14 @@ final class UA_Reels_Trainer_Partners {
     <button class="uart-button" type="submit">Зберегти вибір</button>
    </form>
    <?php if ($cash > 0) : ?><form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="margin:14px 0">
-    <input type="hidden" name="action" value="uart_partner_convert"><?php wp_nonce_field('uart_partner_convert'); ?>
+    <input type="hidden" name="action" value="uart_partner_convert"><input type="hidden" name="from_wallet" value="cash"><input type="hidden" name="to_wallet" value="discount"><?php wp_nonce_field('uart_partner_convert'); ?>
     <label>Конвертувати грошовий баланс у знижку (USD): <input type="number" name="amount" min="0.01" max="<?php echo esc_attr(number_format($cash,2,'.','')); ?>" step="0.01" required></label>
-    <button class="uart-button uart-button-light" type="submit">Конвертувати</button>
+    <button class="uart-button uart-button-light" type="submit">Конвертувати в знижку</button>
+   </form><?php endif; ?>
+   <?php if ($discount > 0) : ?><form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="margin:14px 0">
+    <input type="hidden" name="action" value="uart_partner_convert"><input type="hidden" name="from_wallet" value="discount"><input type="hidden" name="to_wallet" value="cash"><?php wp_nonce_field('uart_partner_convert'); ?>
+    <label>Конвертувати бонуси у грошовий баланс (USD): <input type="number" name="amount" min="0.01" max="<?php echo esc_attr(number_format($discount,2,'.','')); ?>" step="0.01" required></label>
+    <button class="uart-button uart-button-light" type="submit">Конвертувати в гроші</button>
    </form><?php endif; ?>
    <?php if ($cash >= self::MIN_PAYOUT) : ?><form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="margin:14px 0">
     <input type="hidden" name="action" value="uart_partner_payout"><?php wp_nonce_field('uart_partner_payout'); ?>
@@ -273,7 +278,7 @@ final class UA_Reels_Trainer_Partners {
    <h4>Мої реферали</h4>
    <?php if ($ref_users) : ?><table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">Користувач</th><th style="text-align:left">Реєстрація</th><th style="text-align:left">Статус</th></tr></thead><tbody>
    <?php foreach($ref_users as $ru) : $ra=get_user_meta($ru->ID,'_ua_reels_client_access',true);$active=is_array($ra)&&($ra['status']??'')==='active'&&(!empty($ra['lifetime'])||(int)($ra['expires']??0)>time()); ?>
-   <tr><td><?php echo esc_html($ru->display_name.' ('.$ru->user_email.')'); ?></td><td><?php echo esc_html(mysql2date('Y-m-d',$ru->user_registered)); ?></td><td><?php echo $active?'Оплатив':'Ще не оплатив'; ?></td></tr>
+   <tr><td><?php echo esc_html($ru->display_name); ?></td><td><?php echo esc_html(mysql2date('Y-m-d',$ru->user_registered)); ?></td><td><?php echo $active?'Оплатив':'Ще не оплатив'; ?></td></tr>
    <?php endforeach; ?></tbody></table><?php else : ?><p>Поки що запрошених користувачів немає.</p><?php endif; ?>
    <h4>Останні операції</h4>
    <?php if ($entries) : ?><table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">Операція</th><th style="text-align:right">Сума</th><th style="text-align:left">Статус</th><th style="text-align:left">Дата</th></tr></thead><tbody>
@@ -298,11 +303,12 @@ final class UA_Reels_Trainer_Partners {
   if (!is_user_logged_in()) wp_die('Login required',401);
   check_admin_referer('uart_partner_convert');
   $uid=get_current_user_id(); $amount=round((float)($_POST['amount']??0),2);
-  if ($amount<=0 || $this->balance($uid,'cash','USD')+0.0001<$amount) wp_die('Insufficient balance',400);
-  $key=wp_generate_uuid4();
-  $wpdb->query('START TRANSACTION');
-  $a=$this->add_entry(array('partner_id'=>$uid,'wallet'=>'cash','entry_type'=>'conversion_out','amount'=>-$amount,'currency'=>'USD','entry_key'=>'convert-out:'.$key,'description'=>'Converted to discount balance'));
-  $b=$this->add_entry(array('partner_id'=>$uid,'wallet'=>'discount','entry_type'=>'conversion_in','amount'=>$amount,'currency'=>'USD','entry_key'=>'convert-in:'.$key,'description'=>'Converted from cash balance'));
+  $from=sanitize_key($_POST['from_wallet']??'cash');$to=sanitize_key($_POST['to_wallet']??'discount');
+  if (!in_array($from,array('cash','discount'),true)||!in_array($to,array('cash','discount'),true)||$from===$to) wp_die('Invalid wallet conversion',400);
+  if ($amount<=0 || $this->balance($uid,$from,'USD')+0.0001<$amount) wp_die('Insufficient balance',400);
+  global $wpdb; $key=wp_generate_uuid4(); $wpdb->query('START TRANSACTION');
+  $a=$this->add_entry(array('partner_id'=>$uid,'wallet'=>$from,'entry_type'=>'conversion_out','amount'=>-$amount,'currency'=>'USD','entry_key'=>'convert-out:'.$key,'description'=>'Converted to '.$to.' wallet'));
+  $b=$this->add_entry(array('partner_id'=>$uid,'wallet'=>$to,'entry_type'=>'conversion_in','amount'=>$amount,'currency'=>'USD','entry_key'=>'convert-in:'.$key,'description'=>'Converted from '.$from.' wallet'));
   if (!$a || !$b) {$wpdb->query('ROLLBACK');wp_die('Could not convert balance',500);}
   $wpdb->query('COMMIT');
   wp_safe_redirect(wp_get_referer() ?: home_url('/')); exit;
