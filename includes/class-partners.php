@@ -372,10 +372,12 @@ final class UA_Reels_Trainer_Partners {
   if (!current_user_can('manage_options')) wp_die('Forbidden',403);
   check_admin_referer('uart_partner_export'); global $wpdb;
   $rows=$wpdb->get_results("SELECT * FROM ".$this->ledger_table()." ORDER BY id ASC",ARRAY_A);
+  $payouts=$wpdb->get_results("SELECT * FROM ".$this->payouts_table()." ORDER BY id ASC",ARRAY_A);
   nocache_headers(); header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename=ua-reels-partners-'.gmdate('Y-m-d').'.csv');
   $out=fopen('php://output','w'); fprintf($out,chr(239).chr(187).chr(191));
-  fputcsv($out,array('ID','Partner ID','Referred User ID','Order ID','Wallet','Type','Amount','Currency','Status','Entry Key','Description','Created UTC'));
-  foreach($rows as $r) fputcsv($out,array($r['id'],$r['partner_id'],$r['referred_user_id'],$r['order_id'],$r['wallet'],$r['entry_type'],$r['amount'],$r['currency'],$r['status'],$r['entry_key'],$r['description'],$r['created_at']));
+  fputcsv($out,array('Record Type','ID','Partner ID','Referred User ID','Order ID','Wallet','Type','Amount','Currency','Status','PayPal Email','Entry Key','Description / Admin Note','Created UTC'));
+  foreach($rows as $r) fputcsv($out,array('ledger',$r['id'],$r['partner_id'],$r['referred_user_id'],$r['order_id'],$r['wallet'],$r['entry_type'],$r['amount'],$r['currency'],$r['status'],'',$r['entry_key'],$r['description'],$r['created_at']));
+  foreach($payouts as $p) fputcsv($out,array('payout',$p['id'],$p['partner_id'],'','','cash','payout',$p['amount'],$p['currency'],$p['status'],$p['paypal_email'],'',$p['admin_note'],$p['created_at']));
   fclose($out); exit;
  }
 }
