@@ -29,7 +29,7 @@ function init(root){
  const synth=window.speechSynthesis;
  const progress=d.assessment||{};
  function postData(action,values){const body=new URLSearchParams(Object.assign({action,nonce:progress.nonce||''},values));return fetch(progress.ajaxUrl||'',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body.toString()}).then(r=>r.json());}
- function saveProgress(event){if(!current||d.guest)return;postData('uart_save_progress',{direction:d.direction,scene:Object.keys(d.scenes).find(k=>d.scenes[k]===current)||'',event}).then(r=>{if(r&&r.success&&r.data&&r.data.progress){const done=Object.values(r.data.progress).filter(x=>x.completed_at).length;const el=root.querySelector('.uart-progress strong');if(el)el.textContent=done+'/10';}}).catch(()=>{});}
+ function saveProgress(event){if(!current||d.guest)return;postData('uart_save_progress',{direction:d.direction,scene:Object.keys(d.scenes).find(k=>d.scenes[k]===current)||'',event}).then(r=>{if(r&&r.success&&r.data&&r.data.progress){const done=Object.values(r.data.progress).filter(x=>x.completed_at).length;const el=root.querySelector('.uart-progress strong'),wrap=root.querySelector('.uart-progress');if(el)el.textContent=done+'/'+Number(wrap&&wrap.dataset.total||10);}}).catch(()=>{});}
  function setButton(){listen.textContent=state==='playing'?L.pause:(state==='paused'?L.resume:L.play);}
  function clearActive(){textBox.querySelectorAll('.uart-speaking').forEach(x=>x.classList.remove('uart-speaking'));}
  function halt(){if(synth)synth.cancel();queue=[];queueIndex=0;state='idle';activeUtterance=null;activeItem=null;activeChar=0;resumeItem=null;wordUtterance=false;clearActive();setButton();}
