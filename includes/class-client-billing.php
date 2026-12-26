@@ -1,0 +1,195 @@
+<?php
+if (!defined('ABSPATH')) exit;
+
+/** Independent learner payments; no UAPM dependency. */
+final class UA_Reels_Trainer_Client_Billing {
+ const OPTION='uart_client_billing';
+ private static $instance;
+ public static function instance(){ if(!self::$instance) self::$instance=new self(); return self::$instance; }
+ public static function activate(){
+  global $wpdb; require_once ABSPATH.'wp-admin/includes/upgrade.php';
+  $t=$wpdb->prefix.'uart_client_transactions'; $c=$wpdb->get_charset_collate();
+  dbDelta("CREATE TABLE $t (
+   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+   order_id varchar(100) NOT NULL, user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+   email varchar(190) NOT NULL DEFAULT '', plan_key varchar(40) NOT NULL,
+   provider varchar(30) NOT NULL, amount decimal(18,4) NOT NULL DEFAULT 0,
+   currency varchar(10) NOT NULL DEFAULT 'USD', status varchar(30) NOT NULL DEFAULT 'pending',
+   provider_ref varchar(190) NOT NULL DEFAULT '', raw_payload longtext NULL,
+   created_at datetime NOT NULL, updated_at datetime NOT NULL,
+   PRIMARY KEY  (id), UNIQUE KEY order_id (order_id), KEY user_id (user_id), KEY status (status)
+  ) $c;");
+  if(!get_option(self::OPTION)) add_option(self::OPTION,self::defaults(),'','no');
+ }
+ public static function defaults(){ return array(
+  'trial_days'=>30,
+  'plans'=>array(
+   'monthly'=>array('enabled'=>1,'name'=>'Місячний доступ','duration'=>30,'amount'=>'4.99','currency'=>'USD','freemius_plan_id'=>'','checkout_url'=>''),
+   'lifetime'=>array('enabled'=>1,'name'=>'Довічний доступ','duration'=>0,'amount'=>'33.40','currency'=>'USD','freemius_plan_id'=>'','checkout_url'=>'')
+  ),
+  'freemius'=>array('enabled'=>0,'product_id'=>'','secret_key'=>''),
+  'liqpay'=>array('enabled'=>0,'public_key'=>'','private_key'=>'')
+ );}
+ private function s(){ $v=get_option(self::OPTION,array()); return wp_parse_args(is_array($v)?$v:array(),self::defaults()); }
+ private function __construct(){
+  add_action('admin_menu',array($this,'menu'),99);
+  add_action('admin_post_uart_billing_save',array($this,'save'));
+  add_action('admin_post_uart_billing_export',array($this,'export_csv'));
+  add_action('admin_post_uart_billing_checkout',array($this,'checkout'));
+  add_action('rest_api_init',array($this,'routes'));
+ }
+ public function menu(){ add_submenu_page('ua-reels-trainer','Оплати учнів','Оплати учнів','manage_options','uart-client-billing',array($this,'page')); }
+ public function page(){
+  if(!current_user_can('manage_options')) return;
+  $s=$this->s(); $tab=sanitize_key($_GET['tab']??'plans');
+  echo '<div class="wrap"><h1>Оплати учнів UA Reels Trainer</h1><p>Автономна система. Не використовує UA Project Manager для обліку учнів.</p>';
+  foreach(array('plans'=>'Тарифи','providers'=>'Платіжні системи','students'=>'Учні','transactions'=>'Транзакції') as $k=>$v)
+   echo '<a class="nav-tab '.($tab===$k?'nav-tab-active':'').'" href="'.esc_url(admin_url('admin.php?page=uart-client-billing&tab='.$k)).'">'.esc_html($v).'</a>';
+  if($tab==='providers') $this->providers($s);
+  elseif($tab==='students') $this->students();
+  elseif($tab==='transactions') $this->transactions();
+  else $this->plans($s);
+  echo '</div>';
+ }
+ private function form_start($section){ echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="uart_billing_save"><input type="hidden" name="section" value="'.esc_attr($section).'">'; wp_nonce_field('uart_billing_save'); }
+ private function plans($s){
+  $this->form_start('plans');
+  echo '<h2>Плани доступу</h2><p>Власник сайту сам визначає ціни. Для довічного доступу тривалість — 0.</p><table class="widefat striped"><thead><tr><th>Поле</th><th>Місячний</th><th>Довічний</th></tr></thead><tbody>';
+  $fields=array('enabled'=>'Активний','name'=>'Назва','amount'=>'Ціна','currency'=>'Валюта','duration'=>'Днів','freemius_plan_id'=>'Freemius Plan ID','checkout_url'=>'Freemius Checkout URL');
+  foreach($fields as $f=>$label){ echo '<tr><th>'.esc_html($label).'</th>';
+   foreach(array('monthly','lifetime') as $k){ $v=$s['plans'][$k][$f]??''; echo '<td>';
+    if($f==='enabled') echo '<input type="checkbox" name="plans['.$k.'][enabled]" value="1" '.checked($v,1,false).'>';
+    else echo '<input class="'.($f==='checkout_url'?'large-text':'regular-text').'" name="plans['.$k.']['.$f.']" value="'.esc_attr($v).'" '.($f==='amount'?'type="number" min="0" step="0.01"':($f==='duration'?'type="number" min="0"':'')).'>';
+    echo '</td>';
+   } echo '</tr>';
+  }
+  echo '</tbody></table><p>Пробний період (днів): <input type="number" min="0" max="365" name="trial_days" value="'.esc_attr((int)$s['trial_days']).'"> (0 — вимкнути)</p>';
+  submit_button('Зберегти тарифи'); echo '</form>';
+ }
+ private function providers($s){
+  $furl=rest_url('ua-reels-trainer/v1/webhook/freemius'); $lurl=rest_url('ua-reels-trainer/v1/webhook/liqpay');
+  $this->form_start('providers');
+  echo '<h2>Freemius</h2><p>Це окремий Freemius-продукт учнівських доступів, не ліцензія плагіна.</p>';
+  echo '<p><label><input type="checkbox" name="freemius[enabled]" value="1" '.checked(!empty($s['freemius']['enabled']),true,false).'> Увімкнути Freemius</label></p>';
+  echo '<p>Product ID<br><input class="regular-text" name="freemius[product_id]" value="'.esc_attr($s['freemius']['product_id']).'"></p>';
+  echo '<p>Product Secret Key<br><input type="password" autocomplete="new-password" class="regular-text" name="freemius[secret_key]" value="'.esc_attr($s['freemius']['secret_key']).'"></p>';
+  echo '<p>Webhook URL: <code>'.esc_html($furl).'</code></p><hr><h2>LiqPay</h2>';
+  echo '<p><label><input type="checkbox" name="liqpay[enabled]" value="1" '.checked(!empty($s['liqpay']['enabled']),true,false).'> Увімкнути LiqPay</label></p>';
+  echo '<p>Public key<br><input class="regular-text" name="liqpay[public_key]" value="'.esc_attr($s['liqpay']['public_key']).'"></p>';
+  echo '<p>Private key<br><input type="password" autocomplete="new-password" class="regular-text" name="liqpay[private_key]" value="'.esc_attr($s['liqpay']['private_key']).'"></p>';
+  echo '<p>Callback URL: <code>'.esc_html($lurl).'</code></p><p>PayPal та інші шлюзи будуть додаватися окремими адаптерами після перевірки цього платіжного циклу.</p>';
+  submit_button('Зберегти платіжні системи'); echo '</form>';
+ }
+ public function save(){
+  if(!current_user_can('manage_options')) wp_die('Forbidden',403); check_admin_referer('uart_billing_save');
+  $s=$this->s(); $section=sanitize_key($_POST['section']??'');
+  if($section==='plans'){
+   $s['trial_days']=min(365,absint($_POST['trial_days']??0));
+   foreach(array('monthly','lifetime') as $k){$p=wp_unslash($_POST['plans'][$k]??array());
+    $s['plans'][$k]['enabled']=empty($p['enabled'])?0:1;
+    $s['plans'][$k]['name']=sanitize_text_field($p['name']??'');
+    $s['plans'][$k]['amount']=number_format(max(0,(float)($p['amount']??0)),2,'.','');
+    $s['plans'][$k]['currency']=strtoupper(preg_replace('/[^A-Z]/','',sanitize_text_field($p['currency']??'USD')));
+    $s['plans'][$k]['duration']=$k==='lifetime'?0:absint($p['duration']??30);
+    $s['plans'][$k]['freemius_plan_id']=sanitize_text_field($p['freemius_plan_id']??'');
+    $s['plans'][$k]['checkout_url']=esc_url_raw($p['checkout_url']??'');
+   }
+  }elseif($section==='providers'){
+   $f=wp_unslash($_POST['freemius']??array()); $l=wp_unslash($_POST['liqpay']??array());
+   $s['freemius']['enabled']=empty($f['enabled'])?0:1; $s['freemius']['product_id']=sanitize_text_field($f['product_id']??'');
+   if(!empty($f['secret_key'])) $s['freemius']['secret_key']=sanitize_text_field($f['secret_key']);
+   $s['liqpay']['enabled']=empty($l['enabled'])?0:1; $s['liqpay']['public_key']=sanitize_text_field($l['public_key']??'');
+   if(!empty($l['private_key'])) $s['liqpay']['private_key']=sanitize_text_field($l['private_key']);
+  }
+  update_option(self::OPTION,$s,false); wp_safe_redirect(admin_url('admin.php?page=uart-client-billing&tab='.($section==='providers'?'providers':'plans').'&saved=1')); exit;
+ }
+ public function render_plans(){
+  if(!is_user_logged_in()) return ''; $s=$this->s(); $a=get_user_meta(get_current_user_id(),'_ua_reels_client_access',true);
+  if(is_array($a)&&($a['status']??'')==='active'&&(!empty($a['lifetime'])||(int)($a['expires']??0)>time())) return '<p class="uart-access-active">Ваш доступ активний.</p>';
+  $html='<div class="uart-plan-list">';
+  foreach($s['plans'] as $k=>$p){if(empty($p['enabled'])||empty($p['name'])||(float)$p['amount']<=0)continue;
+   $html.='<div class="uart-plan-card"><strong>'.esc_html($p['name']).'</strong><span>'.esc_html($p['amount'].' '.$p['currency']).'</span>';
+   if(!empty($s['freemius']['enabled'])&&!empty($p['checkout_url'])) $html.='<a class="uart-button" target="_blank" rel="noopener" href="'.esc_url($p['checkout_url']).'">Оплатити через Freemius</a>';
+   if(!empty($s['liqpay']['enabled'])&&!empty($s['liqpay']['public_key'])&&!empty($s['liqpay']['private_key'])){
+    $html.='<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="uart_billing_checkout"><input type="hidden" name="plan" value="'.esc_attr($k).'">'.wp_nonce_field('uart_checkout_'.$k,'_wpnonce',true,false).'<button class="uart-button uart-button-light">Оплатити через LiqPay</button></form>';
+   }
+   $html.='</div>';
+  } return $html.'</div>';
+ }
+ private function table(){global $wpdb;return $wpdb->prefix.'uart_client_transactions';}
+ private function tx($data){global $wpdb;$wpdb->insert($this->table(),array(
+  'order_id'=>$data['order_id'],'user_id'=>(int)$data['user_id'],'email'=>sanitize_email($data['email']),
+  'plan_key'=>$data['plan_key'],'provider'=>$data['provider'],'amount'=>(float)$data['amount'],'currency'=>$data['currency'],
+  'status'=>$data['status']??'pending','provider_ref'=>$data['provider_ref']??'','raw_payload'=>wp_json_encode($data['payload']??array()),
+  'created_at'=>gmdate('Y-m-d H:i:s'),'updated_at'=>gmdate('Y-m-d H:i:s')
+ ));}
+ private function access($uid,$key,$source){
+  $s=$this->s();$p=$s['plans'][$key]??null;if(!$uid||!$p)return;
+  $old=get_user_meta($uid,'_ua_reels_client_access',true);$life=$key==='lifetime'||(int)$p['duration']===0;
+  $exp=$life?0:max(time(),is_array($old)?(int)($old['expires']??0):0)+max(1,(int)$p['duration'])*DAY_IN_SECONDS;
+  update_user_meta($uid,'_ua_reels_client_access',array('status'=>'active','plan'=>$key,'expires'=>$exp,'lifetime'=>$life,'updated'=>time(),'source'=>$source));
+ }
+ public function checkout(){
+  if(!is_user_logged_in())wp_die('Login required',401);$k=sanitize_key($_POST['plan']??'');check_admin_referer('uart_checkout_'.$k);
+  $s=$this->s();$p=$s['plans'][$k]??null;if(!$p||empty($s['liqpay']['enabled']))wp_die('Payment method unavailable',400);
+  $u=wp_get_current_user();$oid='uart-'.$u->ID.'-'.wp_generate_password(18,false,false);
+  $this->tx(array('order_id'=>$oid,'user_id'=>$u->ID,'email'=>$u->user_email,'plan_key'=>$k,'provider'=>'liqpay','amount'=>$p['amount'],'currency'=>$p['currency']));
+  $payload=array('public_key'=>$s['liqpay']['public_key'],'version'=>3,'action'=>'pay','amount'=>(float)$p['amount'],'currency'=>$p['currency'],'description'=>$p['name'],'order_id'=>$oid,'server_url'=>rest_url('ua-reels-trainer/v1/webhook/liqpay'),'result_url'=>home_url('/'));
+  $data=base64_encode(wp_json_encode($payload));$sig=base64_encode(hash('sha3-256',$s['liqpay']['private_key'].$data.$s['liqpay']['private_key'],true));
+  echo '<form id="pay" method="post" action="https://www.liqpay.ua/api/3/checkout"><input type="hidden" name="data" value="'.esc_attr($data).'"><input type="hidden" name="signature" value="'.esc_attr($sig).'"></form><script>document.getElementById("pay").submit()</script>';exit;
+ }
+ public function routes(){
+  register_rest_route('ua-reels-trainer/v1','/webhook/freemius',array('methods'=>'POST','callback'=>array($this,'freemius'),'permission_callback'=>'__return_true'));
+  register_rest_route('ua-reels-trainer/v1','/webhook/liqpay',array('methods'=>'POST','callback'=>array($this,'liqpay'),'permission_callback'=>'__return_true'));
+ }
+ private function recursive($a,$keys){if(!is_array($a))return '';foreach($keys as $k)if(isset($a[$k])&&!is_array($a[$k]))return $a[$k];foreach($a as $v)if(is_array($v)){ $x=$this->recursive($v,$keys);if($x!=='')return $x;}return '';}
+ public function freemius($req){
+  $s=$this->s();$raw=$req->get_body();$sig=$req->get_header('x-signature');$secret=$s['freemius']['secret_key']??'';
+  if(empty($s['freemius']['enabled'])||!$secret||!$sig||!hash_equals(hash_hmac('sha256',$raw,$secret),trim($sig)))return new WP_Error('bad_signature','Invalid Freemius signature',array('status'=>401));
+  $p=json_decode($raw,true);if(!is_array($p))return new WP_Error('bad_payload','Invalid JSON',array('status'=>400));
+  $type=strtolower((string)$this->recursive($p,array('type','event')));$pid=(string)$this->recursive($p,array('product_id'));
+  if($pid&&$pid!==(string)$s['freemius']['product_id'])return new WP_Error('wrong_product','Wrong product',array('status'=>400));
+  $planid=(string)$this->recursive($p,array('plan_id'));$key='';
+  foreach($s['plans'] as $k=>$v)if($planid&&(string)($v['freemius_plan_id']??'')===$planid)$key=$k;
+  $email=sanitize_email($this->recursive($p,array('email','user_email')));$u=$email?get_user_by('email',$email):false;
+  if(!$u||!$key)return new WP_Error('mapping_missing','User email or plan ID was not matched',array('status'=>422));
+  if(strpos($type,'refund')!==false||strpos($type,'chargeback')!==false){update_user_meta($u->ID,'_ua_reels_client_access',array('status'=>'expired','expires'=>time(),'lifetime'=>false,'updated'=>time(),'source'=>'freemius'));return rest_ensure_response(array('ok'=>true,'revoked'=>true));}
+  if(strpos($type,'cancel')!==false){$a=get_user_meta($u->ID,'_ua_reels_client_access',true);if(is_array($a)){$a['cancelled']=true;update_user_meta($u->ID,'_ua_reels_client_access',$a);}return rest_ensure_response(array('ok'=>true,'cancelled'=>true));}
+  if(strpos($type,'payment')===false&&strpos($type,'subscription')===false&&strpos($type,'license.activated')===false)return rest_ensure_response(array('ok'=>true,'ignored'=>$type));
+  $eid=(string)$this->recursive($p,array('id','event_id','payment_id'));$oid='fs-'.($eid?:hash('sha256',$raw));
+  global $wpdb;$exists=$wpdb->get_var($wpdb->prepare('SELECT id FROM '.$this->table().' WHERE order_id=%s',$oid));
+  if(!$exists){$this->tx(array('order_id'=>$oid,'user_id'=>$u->ID,'email'=>$email,'plan_key'=>$key,'provider'=>'freemius','amount'=>$this->recursive($p,array('amount'))?:$s['plans'][$key]['amount'],'currency'=>$this->recursive($p,array('currency'))?:$s['plans'][$key]['currency'],'status'=>'paid','provider_ref'=>$eid,'payload'=>$p));$this->access($u->ID,$key,'freemius');}
+  return rest_ensure_response(array('ok'=>true,'duplicate'=>(bool)$exists));
+ }
+ public function liqpay($req){
+  $s=$this->s();$data=(string)$req->get_param('data');$sig=(string)$req->get_param('signature');$key=$s['liqpay']['private_key']??'';
+  $expected=base64_encode(hash('sha3-256',$key.$data.$key,true));
+  if(empty($s['liqpay']['enabled'])||!$key||!$sig||!hash_equals($expected,$sig))return new WP_Error('bad_signature','Invalid LiqPay signature',array('status'=>401));
+  $p=json_decode(base64_decode($data),true);if(!is_array($p)||empty($p['order_id']))return new WP_Error('bad_data','Invalid callback',array('status'=>400));
+  global $wpdb;$t=$this->table();$r=$wpdb->get_row($wpdb->prepare("SELECT * FROM $t WHERE order_id=%s",$p['order_id']));
+  if(!$r)return new WP_Error('unknown_order','Order not found',array('status'=>404));
+  $status=sanitize_key($p['status']??'unknown');$wpdb->update($t,array('status'=>$status,'provider_ref'=>sanitize_text_field($p['payment_id']??''),'raw_payload'=>wp_json_encode($p),'updated_at'=>gmdate('Y-m-d H:i:s')),array('order_id'=>$p['order_id']));
+  if(in_array($status,array('success','sandbox'),true)&&abs((float)$r->amount-(float)($p['amount']??0))<0.001&&strtoupper($r->currency)===strtoupper((string)($p['currency']??''))&&$r->status!=='paid'){
+   $wpdb->update($t,array('status'=>'paid'),array('order_id'=>$p['order_id']));$this->access((int)$r->user_id,$r->plan_key,'liqpay');
+  }return rest_ensure_response(array('ok'=>true));
+ }
+ private function students(){
+  $users=get_users(array('meta_key'=>'_ua_reels_client_access','number'=>200,'orderby'=>'registered','order'=>'DESC'));
+  echo '<h2>Учні з доступом</h2><table class="widefat striped"><tr><th>Ім’я</th><th>Email</th><th>План</th><th>Статус</th><th>Доступ до</th><th>Джерело</th></tr>';
+  foreach($users as $u){$a=get_user_meta($u->ID,'_ua_reels_client_access',true);if(!is_array($a))continue;
+   echo '<tr><td>'.esc_html($u->display_name).'</td><td>'.esc_html($u->user_email).'</td><td>'.esc_html($a['plan']??'').'</td><td>'.esc_html($a['status']??'').'</td><td>'.(!empty($a['lifetime'])?'Безстроково':(!empty($a['expires'])?esc_html(wp_date('Y-m-d',(int)$a['expires'])):'—')).'</td><td>'.esc_html($a['source']??'').'</td></tr>';
+  }echo '</table><p>Показано до 200 користувачів.</p>';
+ }
+ private function transactions(){
+  global $wpdb;$rows=$wpdb->get_results('SELECT * FROM '.$this->table().' ORDER BY id DESC LIMIT 200');
+  echo '<h2>Останні платежі</h2><p><a class="button button-primary" href="'.esc_url(wp_nonce_url(admin_url('admin-post.php?action=uart_billing_export'),'uart_billing_export')).'">Експорт усіх платежів для Excel (CSV)</a></p><table class="widefat striped"><tr><th>Дата UTC</th><th>Email</th><th>План</th><th>Система</th><th>Сума</th><th>Статус</th></tr>';
+  foreach($rows as $r)echo '<tr><td>'.esc_html($r->created_at).'</td><td>'.esc_html($r->email).'</td><td>'.esc_html($r->plan_key).'</td><td>'.esc_html($r->provider).'</td><td>'.esc_html($r->amount.' '.$r->currency).'</td><td>'.esc_html($r->status).'</td></tr>';
+  echo '</table><p>Показано останні 200 платежів.</p>';
+ }
+ public function export_csv(){
+  if(!current_user_can('manage_options'))wp_die('Forbidden',403);check_admin_referer('uart_billing_export');global $wpdb;
+  $rows=$wpdb->get_results('SELECT * FROM '.$this->table(),ARRAY_A);nocache_headers();header('Content-Type: text/csv; charset=utf-8');header('Content-Disposition: attachment; filename=ua-reels-transactions-'.gmdate('Y-m-d').'.csv');
+  $o=fopen('php://output','w');fprintf($o,chr(239).chr(187).chr(191));fputcsv($o,array('ID','Order ID','User ID','Email','Plan','Provider','Amount','Currency','Status','Provider Ref','Created UTC','Updated UTC','Payload'));
+  foreach($rows as $r)fputcsv($o,array_values($r));fclose($o);exit;
+ }
+}
