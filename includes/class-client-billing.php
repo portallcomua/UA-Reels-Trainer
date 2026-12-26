@@ -223,7 +223,7 @@ final class UA_Reels_Trainer_Client_Billing {
   $p=json_decode($raw,true);if(!is_array($p))return new WP_Error('bad_payload','Invalid JSON',array('status'=>400));
   $type=strtolower((string)$this->recursive($p,array('type','event')));$pid=(string)$this->recursive($p,array('product_id'));
   if($pid&&$pid!==(string)$s['freemius']['product_id'])return new WP_Error('wrong_product','Wrong product',array('status'=>400));
-  if(strpos($type,'refund')!==false||strpos($type,'dispute.lost')!==false){
+  if(strpos($type,'refund')!==false||in_array($type,array('payment.dispute.lost','payment.dispute.closed'),true)){
    $refund_ref=(string)($p['objects']['payment']['id']??$this->recursive($p,array('original_payment_id','payment_id','transaction_id')));
    global $wpdb;$refunded=$refund_ref?$wpdb->get_row($wpdb->prepare("SELECT * FROM ".$this->table()." WHERE provider='freemius' AND provider_ref=%s",$refund_ref)):null;
    if($refunded&&$refunded->status==='paid'){
