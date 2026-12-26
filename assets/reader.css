@@ -6,3 +6,9 @@
 .uart-reader-locked p{color:#dbeafe;}
 .uart-trial-note{text-align:center;color:#dbeafe;font-size:13px;}
 @media(max-width:600px){.uart-reader-locked{margin:12px 0;padding:20px 14px;}}
+
+.uart-plan-offer{max-width:1040px;margin:22px auto;padding:20px;border:1px solid #dbe4ee;border-radius:18px;background:#f7f9fc;color:#172033;}
+.uart-plan-offer h3{margin:0 0 6px;color:#172033;}
+.uart-plan-offer p{margin:0 0 12px;color:#475569;font-size:14px;}
+.uart-plan-offer .uart-plan-card{background:#fff;color:#172033;border-color:#d5dee9;}
+.uart-plan-offer .uart-plan-card small{color:#64748b;}
