@@ -36,6 +36,8 @@ final class UA_Reels_Trainer_Reader {
   $token=wp_generate_password(48,false,false);
   update_user_meta($uid,'_uart_email_verify_hash',wp_hash_password($token));
   $user=get_user_by('id',$uid);if(!$user)return;
+  $redirect=isset($_REQUEST['redirect_to'])?wp_validate_redirect(wp_unslash($_REQUEST['redirect_to']),$this->trainer_url()):$this->trainer_url();
+  update_user_meta($uid,'_uart_after_verify_redirect',$redirect);
   $url=add_query_arg(array('uart_verify_email'=>$uid,'token'=>$token),$this->trainer_url());
   $subject='Підтвердження email — UA Reels Trainer';
   $message="Вітаємо! Щоб підтвердити email та почати навчання, відкрийте посилання:\n\n".$url."\n\nЯкщо ви не реєструвалися, проігноруйте цей лист.";
@@ -48,7 +50,10 @@ final class UA_Reels_Trainer_Reader {
   if($uid&&$hash&&wp_check_password($token,$hash)){
    update_user_meta($uid,'_uart_email_verified','1');delete_user_meta($uid,'_uart_email_verify_hash');
    if(!get_user_meta($uid,'_ua_reels_trial_used',true)&&!get_user_meta($uid,'_ua_reels_trial_started',true)){update_user_meta($uid,'_ua_reels_trial_started',time());update_user_meta($uid,'_ua_reels_trial_used',1);}
-   wp_safe_redirect(add_query_arg('email_verified','1',$this->trainer_url()));exit;
+   $redirect=get_user_meta($uid,'_uart_after_verify_redirect',true);delete_user_meta($uid,'_uart_after_verify_redirect');
+   $redirect=$redirect?wp_validate_redirect($redirect,$this->trainer_url()):$this->trainer_url();
+   wp_set_current_user($uid);wp_set_auth_cookie($uid,true);
+   wp_safe_redirect(add_query_arg('email_verified','1',$redirect));exit;
   }
   wp_die('Посилання підтвердження недійсне або вже використане.', 'UA Reels Trainer', array('response'=>400));
  }
