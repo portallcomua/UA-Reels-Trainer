@@ -86,7 +86,7 @@ final class UA_Reels_Trainer_Client_Billing {
    }
    echo '</tr>';
   }
-  echo '</tbody></table><p><label>Тривалість безкоштовного trial (днів)<br><input type="number" min="1" max="30" name="trial_days" value="'.absint($s['trial_days']).'" class="small-text"></label><br><small>Trial починається після підтвердження email і надається один раз на обліковий запис.</small></p>';
+  echo '</tbody></table><p><label>Тривалість безкоштовного trial (днів)<br><input type="number" min="5" max="5" name="trial_days" value="'.absint($s['trial_days']).'" class="small-text"></label><br><small>Trial починається після підтвердження email і надається один раз на обліковий запис.</small></p>';
   $whitelist=is_array($s['whitelist_emails']??null)?implode("\n",$s['whitelist_emails']):'';
   echo '<p><label><strong>Whitelist email (безстроковий доступ)</strong><br><textarea class="large-text" rows="5" name="whitelist_emails" placeholder="user@example.com">'.esc_textarea($whitelist).'</textarea></label><br><small>Один email на рядок. Порівняння без урахування регістру. Доступ не залежить від trial або покупки; після видалення email із whitelist звичайні правила доступу знову діють. Прогрес і історія не видаляються.</small></p>';
   submit_button('Зберегти тарифи');echo '</form>';
@@ -106,7 +106,7 @@ final class UA_Reels_Trainer_Client_Billing {
   if(!current_user_can('manage_options')) wp_die('Forbidden',403); check_admin_referer('uart_billing_save');
   $s=$this->s(); $section=sanitize_key($_POST['section']??'');
   if($section==='plans'){
-   $s['trial_days']=min(30,max(1,absint($_POST['trial_days']??5)));
+   $s['trial_days']=5;
    $raw_whitelist=sanitize_textarea_field(wp_unslash($_POST['whitelist_emails']??''));
    $emails=preg_split('/\\r\\n|\\r|\\n/', $raw_whitelist);
    $s['whitelist_emails']=array_values(array_unique(array_filter(array_map(function($email){$email=strtolower(trim($email));return is_email($email)?$email:'';},$emails))));
