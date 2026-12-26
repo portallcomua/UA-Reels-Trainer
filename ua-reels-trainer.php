@@ -131,6 +131,7 @@ final class UA_Reels_Trainer {
 			'Фрази англійською — кожна з нового рядка' => 'English phrases — one per line',
 			'Зберегти набори' => 'Save collections', 'Налаштування' => 'Settings',
 			'Клієнтський сервіс UAPM:' => 'UAPM client service:',
+			'Видалити цю тему' => 'Delete this topic', 'Додати нову тему' => 'Add a new topic', 'Додати тему' => 'Add topic',
 			'Оформити доступ' => 'Get access',
 			'Ліцензія самого плагіна перевіряється окремо від підписки учня:' => 'The plugin license is checked separately from a learner subscription:',
 			'Активна' => 'Active',
@@ -198,11 +199,18 @@ final class UA_Reels_Trainer {
 		<div class="wrap"><h1>UA Reels Trainer</h1><p><?php esc_html_e( 'Редагуйте готові тематичні набори англійських фраз. Перекладу та особистих словників у плагіні немає.', 'ua-reels-trainer' ); ?></p>
 		<div style="display:flex;gap:14px;flex-wrap:wrap"><div class="card"><h2><?php echo esc_html( $starts ); ?></h2><p><?php esc_html_e( 'Запуски', 'ua-reels-trainer' ); ?></p></div><div class="card"><h2><?php echo esc_html( $done ); ?></h2><p><?php esc_html_e( 'Завершення', 'ua-reels-trainer' ); ?></p></div><div class="card"><h2><?php echo esc_html( count( $topics ) ); ?></h2><p><?php esc_html_e( 'Теми', 'ua-reels-trainer' ); ?></p></div></div>
 		<h2><?php esc_html_e( 'Навчальні набори', 'ua-reels-trainer' ); ?></h2><form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>"><input type="hidden" name="action" value="ua_reels_save_topics"><?php wp_nonce_field( 'ua_reels_save_topics' ); ?>
-		<?php foreach ( $topics as $key => $topic ) : ?><details style="background:#fff;border:1px solid #dcdcde;padding:12px;margin:10px 0"><summary><strong><?php echo esc_html( ( $topic['icon'] ?? '' ) . ' ' . ( $topic['title'] ?? $key ) ); ?></strong></summary>
+		<?php foreach ( $topics as $key => $topic ) : ?><details style="background:#fff;border:1px solid #dcdcde;padding:12px;margin:10px 0"><summary><strong><?php echo esc_html( ( $topic['icon'] ?? '' ) . ' ' . ( $topic['title'] ?? $key ) ); ?></strong></summary><p><label><input type="checkbox" name="topics[<?php echo esc_attr( $key ); ?>][delete]" value="1"> <?php esc_html_e( 'Видалити цю тему', 'ua-reels-trainer' ); ?></label></p>
 		<p><label><?php esc_html_e( 'Назва', 'ua-reels-trainer' ); ?><br><input class="regular-text" name="topics[<?php echo esc_attr( $key ); ?>][title]" value="<?php echo esc_attr( $topic['title'] ?? '' ); ?>"></label></p>
 		<p><label><?php esc_html_e( 'Іконка', 'ua-reels-trainer' ); ?><br><input name="topics[<?php echo esc_attr( $key ); ?>][icon]" value="<?php echo esc_attr( $topic['icon'] ?? '' ); ?>"></label></p>
 		<p><label><?php esc_html_e( 'Фрази англійською — кожна з нового рядка', 'ua-reels-trainer' ); ?><br><textarea class="large-text" rows="7" name="topics[<?php echo esc_attr( $key ); ?>][phrases]"><?php echo esc_textarea( implode( "\n", $topic['phrases'] ?? array() ) ); ?></textarea></label></p></details><?php endforeach; ?>
-		<?php submit_button( __( 'Зберегти набори', 'ua-reels-trainer' ) ); ?></form><p>Shortcode: <code>[ua_reels_trainer]</code></p>
+		<?php submit_button( __( 'Зберегти набори', 'ua-reels-trainer' ) ); ?></form>
+		<h2><?php esc_html_e( 'Додати нову тему', 'ua-reels-trainer' ); ?></h2>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>"><input type="hidden" name="action" value="ua_reels_save_topics"><?php wp_nonce_field( 'ua_reels_save_topics' ); ?>
+		<p><label>Key (latin)<br><input name="new_topic[key]" class="regular-text" pattern="[a-z0-9_-]+" placeholder="home-life"></label></p>
+		<p><label><?php esc_html_e( 'Назва теми', 'ua-reels-trainer' ); ?><br><input name="new_topic[title]" class="regular-text"></label></p>
+		<p><label><?php esc_html_e( 'Іконка', 'ua-reels-trainer' ); ?><br><input name="new_topic[icon]" maxlength="8"></label></p>
+		<p><label><?php esc_html_e( 'Фрази англійською — кожна з нового рядка', 'ua-reels-trainer' ); ?><br><textarea name="new_topic[phrases]" rows="6" class="large-text"></textarea></label></p>
+		<?php submit_button( __( 'Додати тему', 'ua-reels-trainer' ) ); ?></form><p>Shortcode: <code>[ua_reels_trainer]</code></p>
 		<p><?php esc_html_e( 'Клієнтський сервіс UAPM:', 'ua-reels-trainer' ); ?> <code>ua-reels-trainer-clients</code></p><p><?php esc_html_e( 'Ліцензія самого плагіна перевіряється окремо від підписки учня:', 'ua-reels-trainer' ); ?> <strong><?php echo $this->site_pro() ? esc_html__( 'Активна', 'ua-reels-trainer' ) : esc_html__( 'Не активна / не додано до whitelist', 'ua-reels-trainer' ); ?></strong></p></div><?php
 	}
 	public function save_topics() {
@@ -210,11 +218,18 @@ final class UA_Reels_Trainer {
 		check_admin_referer( 'ua_reels_save_topics' );
 		$raw = isset( $_POST['topics'] ) && is_array( $_POST['topics'] ) ? wp_unslash( $_POST['topics'] ) : array(); $clean = array();
 		foreach ( $raw as $key => $topic ) {
-			$key = sanitize_key( $key ); $title = sanitize_text_field( $topic['title'] ?? '' ); $icon = sanitize_text_field( $topic['icon'] ?? '' );
+			$key = sanitize_key( $key );
+			if ( ! empty( $topic['delete'] ) ) { continue; }
+			$title = sanitize_text_field( $topic['title'] ?? '' ); $icon = sanitize_text_field( $topic['icon'] ?? '' );
 			$lines = preg_split( '/\r\n|\r|\n/', (string) ( $topic['phrases'] ?? '' ) ); $phrases = array();
 			foreach ( $lines as $line ) { $line = sanitize_text_field( $line ); if ( $line !== '' ) { $phrases[] = $line; } }
 			if ( $key && $title && $phrases ) { $clean[ $key ] = array( 'title' => $title, 'icon' => $icon, 'phrases' => array_slice( $phrases, 0, 100 ) ); }
 		}
+		$new = isset( $_POST['new_topic'] ) && is_array( $_POST['new_topic'] ) ? wp_unslash( $_POST['new_topic'] ) : array();
+		$new_key = sanitize_key( $new['key'] ?? '' ); $new_title = sanitize_text_field( $new['title'] ?? '' ); $new_icon = sanitize_text_field( $new['icon'] ?? '' );
+		$new_lines = preg_split( '/\\r\\n|\\r|\\n/', (string) ( $new['phrases'] ?? '' ) ); $new_phrases = array();
+		foreach ( $new_lines as $line ) { $line = sanitize_text_field( $line ); if ( $line !== '' ) { $new_phrases[] = $line; } }
+		if ( $new_key && $new_title && $new_phrases && ! isset( $clean[ $new_key ] ) ) { $clean[ $new_key ] = array( 'title' => $new_title, 'icon' => $new_icon, 'phrases' => array_slice( $new_phrases, 0, 100 ) ); }
 		if ( $clean ) { update_option( 'ua_reels_trainer_topics', $clean, false ); }
 		wp_safe_redirect( add_query_arg( 'updated', '1', admin_url( 'admin.php?page=' . self::SLUG ) ) ); exit;
 	}
