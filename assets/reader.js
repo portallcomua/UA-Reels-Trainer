@@ -27,6 +27,9 @@ function init(root){
  const listen=root.querySelector('.uart-listen'),stop=root.querySelector('.uart-stop');
  let current=null,queue=[],queueIndex=0,state='idle',activeUtterance=null,wordUtterance=false;
  const synth=window.speechSynthesis;
+ const progress=d.assessment||{};
+ function postData(action,values){const body=new URLSearchParams(Object.assign({action,nonce:progress.nonce||''},values));return fetch(progress.ajaxUrl||'',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body.toString()}).then(r=>r.json());}
+ function saveProgress(event){if(!current)return;postData('uart_save_progress',{direction:d.direction,scene:Object.keys(d.scenes).find(k=>d.scenes[k]===current)||'',event}).catch(()=>{});}
  function setButton(){listen.textContent=state==='playing'?L.pause:(state==='paused'?L.resume:L.play);}
  function clearActive(){textBox.querySelectorAll('.uart-speaking').forEach(x=>x.classList.remove('uart-speaking'));}
  function halt(){if(synth)synth.cancel();queue=[];queueIndex=0;state='idle';activeUtterance=null;wordUtterance=false;clearActive();setButton();}
@@ -69,7 +72,7 @@ function init(root){
  }
  function speakNext(){
   if(state!=='playing')return;
-  if(queueIndex>=queue.length){clearActive();state='idle';activeUtterance=null;setButton();return;}
+  if(queueIndex>=queue.length){clearActive();state='idle';activeUtterance=null;setButton();saveProgress('completed');return;}
   const item=queue[queueIndex++],u=new SpeechSynthesisUtterance(item.text);
   u.lang=item.lang;u.rate=.98;u.pitch=1;
   const v=chooseVoice(item.lang);if(v)u.voice=v;
@@ -110,6 +113,7 @@ function init(root){
   if(word){e.preventDefault();e.stopPropagation();speakWord(word);return;}
   const card=e.target.closest('[data-scene]');if(!card)return;
   current=d.scenes[card.dataset.scene];if(!current)return;
+  saveProgress('opened');
   title.textContent=current.title;description.textContent=current.description;textBox.textContent='';
   const re=/[A-Za-z]+(?:['’][A-Za-z]+)*(?:-[A-Za-z]+)*|[А-Яа-яЁёІіЇїЄєҐґ0-9]+|[^A-Za-zА-Яа-яЁёІіЇїЄєҐґ0-9]+/g;
   let m;while((m=re.exec(current.text))!==null){
@@ -131,6 +135,32 @@ function init(root){
  back.addEventListener('click',()=>{halt();reader.hidden=true;list.hidden=false;});
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='playing'){synth.pause();state='paused';setButton();}});
  if(synth)synth.onvoiceschanged=()=>{chooseVoice('uk-UA');chooseVoice('en-US');};
+ const assessmentBox=root.querySelector('.uart-assessment');
+ if(assessmentBox){
+  const answer=assessmentBox.querySelector('.uart-assessment-answer'),submit=assessmentBox.querySelector('.uart-assessment-submit'),mic=assessmentBox.querySelector('.uart-assessment-mic'),status=assessmentBox.querySelector('.uart-assessment-status'),result=assessmentBox.querySelector('.uart-assessment-result');
+  submit.addEventListener('click',()=>{
+   if(!current||answer.value.trim().length<20){status.textContent=lang==='en'?'Please write or dictate a fuller retelling.':'Напиши або надиктуй повніший переказ (щонайменше кілька речень).';return;}
+   submit.disabled=true;status.textContent=lang==='en'?'AI is reviewing the meaning of your retelling…':'AI перевіряє, чи збережено зміст історії…';result.hidden=true;
+   postData('uart_assess_answer',{direction:d.direction,scene:Object.keys(d.scenes).find(k=>d.scenes[k]===current)||'',story:current.text,answer:answer.value}).then(data=>{
+    if(!data||!data.success)throw new Error(data&&data.data&&data.data.message?data.data.message:'Assessment unavailable.');
+    const r=data.data.result;result.textContent='';
+    const score=document.createElement('strong');score.className='uart-assessment-score';score.textContent=r.score+'/100';result.appendChild(score);
+    [['strengths',lang==='en'?'What you understood':'Що вдалося'],['omissions',lang==='en'?'What was missing':'Що пропущено'],['recommendations',lang==='en'?'What to practise':'Що повторити']].forEach(([key,label])=>{
+     const h=document.createElement('h4');h.textContent=label;result.appendChild(h);const ul=document.createElement('ul');(r[key]||[]).forEach(item=>{const li=document.createElement('li');li.textContent=item;ul.appendChild(li);});if(!ul.children.length){const li=document.createElement('li');li.textContent='—';ul.appendChild(li);}result.appendChild(ul);
+    });
+    status.textContent=lang==='en'?'Assessment saved to your learning history.':'Результат збережено в історії навчання.';result.hidden=false;
+   }).catch(err=>{status.textContent=err.message;}).finally(()=>{submit.disabled=false;});
+  });
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){mic.disabled=true;mic.title=lang==='en'?'Speech recognition is not supported here. Use the text field.':'Розпізнавання мовлення не підтримується. Скористайся текстовим полем.';}
+  else{mic.addEventListener('click',()=>{
+   const recognition=new SR();recognition.lang=d.direction==='uk-en'?'uk-UA':'en-US';recognition.interimResults=false;recognition.maxAlternatives=1;
+   mic.disabled=true;status.textContent=lang==='en'?'Listening…':'Слухаю…';
+   recognition.onresult=e=>{const heard=e.results[0][0].transcript;answer.value=(answer.value.trim()?answer.value.trim()+' ':'')+heard;status.textContent=lang==='en'?'Speech added to the text field.':'Розпізнаний текст додано до поля відповіді.';};
+   recognition.onerror=()=>{status.textContent=lang==='en'?'Could not recognize speech. You can type instead.':'Не вдалося розпізнати мовлення. Можна ввести відповідь текстом.';};
+   recognition.onend=()=>{mic.disabled=false;};recognition.start();
+  });}
+ }
  if(d.startScene){const selected=list.querySelector('[data-scene="'+d.startScene+'"]');if(selected)selected.click();}
 }
 document.addEventListener('DOMContentLoaded',()=>document.querySelectorAll('[data-ua-reels-reader]').forEach(init));
