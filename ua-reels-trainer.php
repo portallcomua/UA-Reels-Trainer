@@ -20,6 +20,7 @@ define( 'UA_REELS_TRAINER_URL', plugin_dir_url( __FILE__ ) );
 if ( ! defined( 'UA_REELS_TRAINER_EDITION' ) ) { define( 'UA_REELS_TRAINER_EDITION', 'free' ); }
 require_once UA_REELS_TRAINER_DIR . 'includes/class-client-billing.php';
 require_once UA_REELS_TRAINER_DIR . 'includes/class-partners.php';
+require_once UA_REELS_TRAINER_DIR . 'includes/class-assessment.php';
 require_once UA_REELS_TRAINER_DIR . 'includes/class-reading-engine.php';
 
 final class UA_Reels_Trainer {
@@ -35,6 +36,7 @@ final class UA_Reels_Trainer {
 	private function __construct() {
 		$this->defaults = require UA_REELS_TRAINER_DIR . 'includes/default-topics.php';
 		UA_Reels_Trainer_Client_Billing::instance();
+		UA_Reels_Trainer_Assessment::instance();
 		add_shortcode( 'ua_reels_trainer', array( $this, 'shortcode' ) );
 		add_filter( 'gettext', array( $this, 'translate_strings' ), 10, 3 );
 		add_action( 'wp_enqueue_scripts', array( $this, 'assets' ) );
