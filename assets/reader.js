@@ -21,8 +21,8 @@ function init(root){
    item.append(en,uk);
    if(f.note){const note=document.createElement('p');note.className='uart-fragment-note';note.textContent='Пояснення: '+f.note;item.append(note);}
    guided.append(item);
-   const c=document.createElement('p');c.className='uart-clean-paragraph'+(i===index?' is-current':'');c.textContent=f.en;clean.append(c);
   });
+  const cleanParagraph=document.createElement('p');cleanParagraph.className='uart-clean-paragraph';cleanParagraph.textContent=story.fragments.map(f=>f.en).join(' ');clean.append(cleanParagraph);
   guided.querySelectorAll('.uart-reading-fragment')[index]?.scrollIntoView({block:'nearest',behavior:'smooth'});
   clean.hidden=mode!=='clean';guided.hidden=mode!=='guided';
   tabs.forEach(t=>t.setAttribute('aria-pressed',t.dataset.readerMode===mode?'true':'false'));
@@ -36,7 +36,7 @@ function init(root){
  tabs.forEach(t=>t.addEventListener('click',()=>{mode=t.dataset.readerMode;render();}));
  prev.addEventListener('click',()=>{if(index>0){index--;render();}});
  next.addEventListener('click',()=>{if(index<story.fragments.length-1){index++;render();}});
- listen.addEventListener('click',()=>{const f=story.fragments[index];speak(mode==='guided'?f.en:f.en);});
+ listen.addEventListener('click',()=>{const f=story.fragments[index];speak(mode==='guided'?f.en:story.fragments.map(x=>x.en).join(' '));});
  stop.addEventListener('click',halt);
  back.addEventListener('click',()=>{halt();reader.hidden=true;list.hidden=false;});
  root.addEventListener('click',e=>{const b=e.target.closest('[data-speak-fragment]');if(b&&story)speak(story.fragments[Number(b.dataset.speakFragment)].en);});
