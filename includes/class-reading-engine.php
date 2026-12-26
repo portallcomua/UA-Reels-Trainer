@@ -136,6 +136,7 @@ final class UA_Reels_Trainer_Reader {
    ob_start(); ?>
    <div class="uart-reader-app uart-guest-app" data-ua-reels-reader data-guest="1" style="--uart-reader-font-size:<?php echo absint(get_option('uart_reader_font_size',30)); ?>px">
     <header class="uart-reader-head"><span class="uart-reader-kicker">UA REELS TRAINER <small class="uart-version">v<?php echo esc_html(UA_REELS_TRAINER_VERSION); ?></small></span><h2><?php echo $en?'Read. Listen. Remember.':'Читай. Слухай. Запам’ятовуй.'; ?></h2><p><?php echo $direction==='uk-en'?($en?'Ukrainian-led mixed stories with English vocabulary.':'Історії з українською основою та English словами.') : ($en?'English-led mixed stories with Ukrainian vocabulary.':'Історії з англійською основою та українськими словами.'); ?></p></header>
+   <?php if($trial_active): ?><p class="uart-trial-note uart-trial-top"><?php echo $trial_welcome?($en?'Welcome! Your 5-day free trial is active. You can explore 5 topics and use all learning features.':'Вітаємо! Твій безкоштовний trial діє 5 днів. Доступні 5 тем і всі навчальні функції.') : ($en?'5-day trial · 5 topics · all learning features':'Trial 5 днів · 5 тем · усі навчальні функції'); ?> <a href="#uart-access-plans"><?php echo $en?'Plans':'Тарифи'; ?></a></p><?php endif; ?>
     <nav class="uart-direction-nav" aria-label="Learning direction"><a class="<?php echo $direction==='uk-en'?'is-active':''; ?>" href="<?php echo esc_url(add_query_arg('uart_direction','uk-en',remove_query_arg('uart_scene'))); ?>">🇺🇦 → 🇬🇧</a><a class="<?php echo $direction==='en-uk'?'is-active':''; ?>" href="<?php echo esc_url(add_query_arg('uart_direction','en-uk',remove_query_arg('uart_scene'))); ?>">🇬🇧 → 🇺🇦</a></nav>
     <div class="uart-story-list">
     <?php foreach($public as $key=>$story): ?><button type="button" class="uart-story-card uart-theme-<?php echo esc_attr($story['theme']); ?>" data-scene="<?php echo esc_attr($key); ?>"><span class="uart-card-shade"></span><span class="uart-card-copy"><strong><?php echo esc_html($story['title']); ?></strong><small><?php echo esc_html($story['description']); ?></small><span class="uart-card-open"><?php echo $en?'Open story':'Відкрити історію'; ?> ↗</span></span></button><?php endforeach; ?>
@@ -155,6 +156,8 @@ final class UA_Reels_Trainer_Reader {
   $trial_start=(int)get_user_meta(get_current_user_id(),'_ua_reels_trial_started',true);
   $billing=get_option('uart_client_billing',array());$trial_days=5;
   $trial_expiry=$trial_start?($trial_start+$trial_days*DAY_IN_SECONDS):0;
+  $trial_welcome=$trial_active&&!empty($_GET['email_verified'])&&!get_user_meta($uid,'_uart_trial_welcome_shown',true);
+  if($trial_welcome)update_user_meta($uid,'_uart_trial_welcome_shown',1);
   wp_enqueue_style('uart-reader',UA_REELS_TRAINER_URL.'assets/reader.css',array(),UA_REELS_TRAINER_VERSION);
   wp_enqueue_script('uart-reader',UA_REELS_TRAINER_URL.'assets/reader.js',array(),UA_REELS_TRAINER_VERSION,true);
   $public=array();
@@ -191,7 +194,7 @@ final class UA_Reels_Trainer_Reader {
     </section></article>
    </section>
    <p class="uart-reader-footnote"><?php echo $en?'Tap an underlined English word to hear it separately. Voice quality depends on voices available on your device.':'Натисни на підкреслене англійське слово, щоб прослухати його окремо. Якість голосу залежить від голосів, доступних на пристрої.'; ?></p>
-   <?php if($trial_expiry && !$this->paid_access(get_current_user_id())): ?><p class="uart-trial-note"><?php echo $en?'Trial access active until ':'Пробний доступ активний до '; ?><?php echo esc_html(wp_date('d.m.Y',$trial_expiry)); ?>.</p><?php endif; ?>
+   <?php if($trial_expiry && !$paid): ?><p class="uart-trial-note"><?php echo $en?'Trial access active until ':'Пробний доступ активний до '; ?><?php echo esc_html(wp_date('d.m.Y',$trial_expiry)); ?>.</p><?php endif; ?>
   </div>
   <details class="uart-account-accordion uart-plan-offer"><summary><?php echo $en?'Access plans':'Пакети доступу'; ?></summary><div class="uart-accordion-content"><p><?php echo $en?'Choose a one-time access package. Your current progress will be kept.':'Обери одноразовий пакет доступу. Твій прогрес збережеться.'; ?></p><?php echo class_exists('UA_Reels_Trainer_Client_Billing')?UA_Reels_Trainer_Client_Billing::instance()->render_plans():''; ?></div></details>
   <?php endif; ?>
