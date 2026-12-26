@@ -16,6 +16,8 @@ jobs:
           php-version: '8.2'
       - name: PHP syntax check
         run: find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l
+      - name: JavaScript syntax check
+        run: node --check assets/reader.js
       - name: Build FREE and PRO packages
         run: |
           mkdir -p dist/free/ua-reels-trainer dist/pro/ua-reels-trainer
