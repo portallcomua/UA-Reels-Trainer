@@ -201,8 +201,6 @@ final class UA_Reels_Trainer_Reader {
    <p><label>Короткий опис<br><input class="large-text" name="stories[<?php echo esc_attr($key); ?>][description]" value="<?php echo esc_attr($s['description']??''); ?>"></label></p>
    <p><label>Змішаний текст (саме так він відображатиметься й озвучуватиметься)<br><textarea class="large-text" rows="6" name="stories[<?php echo esc_attr($key); ?>][text]"><?php echo esc_textarea($s['text']??''); ?></textarea></label></p>
   </details><?php endforeach; ?>
-  <p><label><strong>Розмір тексту уроку (px)</strong><br><input type="number" name="reader_font_size" min="18" max="40" value="<?php echo absint(get_option('uart_reader_font_size',30)); ?>"></label></p>
-  <p><label><strong>Канонічна URL сторінка тренажера</strong><br><input type="url" class="large-text" name="canonical_url" value="<?php echo esc_attr(get_option('uart_canonical_url',$this->trainer_url())); ?>" placeholder="https://example.com/ert/"></label><br><small>Ця адреса використовується для реферальних посилань, PWA та листів. Залиш порожньою, щоб використовувати сторінку з основним shortcode.</small></p>
   <?php submit_button('Зберегти історії та налаштування'); ?></form><p>Shortcode: <code>[ua_reels_trainer]</code></p></div>
  <?php }
  public function save_stories(){
@@ -212,8 +210,6 @@ final class UA_Reels_Trainer_Reader {
    $clean[$key]=array('title'=>sanitize_text_field($s['title']??$key),'theme'=>sanitize_key($s['theme']??'city'),'description'=>sanitize_text_field($s['description']??''),'text'=>$text);
   }
   if($clean)update_option(self::OPTION,$clean,false);
-  $font=max(18,min(40,absint($_POST['reader_font_size']??30)));update_option('uart_reader_font_size',$font,false);
-  $canonical=esc_url_raw(wp_unslash($_POST['canonical_url']??''));if($canonical&&wp_parse_url($canonical,PHP_URL_HOST)===wp_parse_url(home_url('/'),PHP_URL_HOST))update_option('uart_canonical_url',$canonical,false);
   wp_safe_redirect(admin_url('admin.php?page=uart-reading-library&saved=1'));exit;
  }
 }
