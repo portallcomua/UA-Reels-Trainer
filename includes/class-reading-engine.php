@@ -36,6 +36,7 @@ final class UA_Reels_Trainer_Reader {
   $hash=(string)get_user_meta($uid,'_uart_email_verify_hash',true);
   if($uid&&$hash&&wp_check_password($token,$hash)){
    update_user_meta($uid,'_uart_email_verified','1');delete_user_meta($uid,'_uart_email_verify_hash');
+   if(!get_user_meta($uid,'_ua_reels_trial_used',true)&&!get_user_meta($uid,'_ua_reels_trial_started',true)){update_user_meta($uid,'_ua_reels_trial_started',time());update_user_meta($uid,'_ua_reels_trial_used',1);}
    wp_safe_redirect(add_query_arg('email_verified','1',home_url('/')));exit;
   }
   wp_die('Посилання підтвердження недійсне або вже використане.', 'UA Reels Trainer', array('response'=>400));
