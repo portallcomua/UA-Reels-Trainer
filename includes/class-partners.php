@@ -228,7 +228,8 @@ final class UA_Reels_Trainer_Partners {
  }
 
  public function dashboard_html() {
-  if (!is_user_logged_in()) return '<div class="uart-partner-panel"><p>Увійдіть, щоб користуватися партнерською програмою.</p></div>';
+  $en=preg_match('/^en(?:[-,;]|$)/i',sanitize_text_field(wp_unslash($_SERVER['HTTP_ACCEPT_LANGUAGE']??'')));
+  if (!is_user_logged_in()) return '<div class="uart-partner-panel"><p>'.($en?'Log in to use the partner programme.':'Увійдіть, щоб користуватися партнерською програмою.').'</p></div>';
   $uid = get_current_user_id();
   $code = $this->referral_code($uid);
   $url = add_query_arg('ref', rawurlencode($code), home_url('/'));
@@ -243,25 +244,25 @@ final class UA_Reels_Trainer_Partners {
   $entries=$wpdb->get_results($wpdb->prepare("SELECT * FROM $t WHERE partner_id=%d ORDER BY id DESC LIMIT 8",$uid));
   ob_start(); ?>
   <section class="uart-partner-panel" style="margin:28px 0;padding:20px;border:1px solid #d9e2ec;border-radius:16px;background:#fff;color:#172033">
-   <h3 style="margin-top:0">Партнерська програма</h3>
-   <p>Запрошуйте друзів і отримуйте <strong><?php echo esc_html(self::RATE); ?>%</strong> бонусами від кожної підтвердженої оплати. Бонуси можна використати для знижки на наступний пакет.</p>
-   <p><small>Бонуси нараховуються після підтвердження платежу. Повернення платежу скасовує відповідну винагороду.</small></p>
-   <label style="display:block;font-weight:600;margin:12px 0 6px">Ваше персональне посилання</label>
-   <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="uart-ref-link" readonly value="<?php echo esc_attr($url); ?>" style="flex:1;min-width:220px;padding:10px;border:1px solid #ccd5df;border-radius:8px"><button type="button" class="uart-button" onclick="var x=document.getElementById('uart-ref-link');x.select();if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(x.value)}else{document.execCommand('copy')}this.textContent='Скопійовано';">Скопіювати</button></div>
+   <h3 style="margin-top:0"><?php echo $en?'Partner programme':'Партнерська програма'; ?></h3>
+   <p><?php echo $en?'Invite friends and earn':'Запрошуйте друзів і отримуйте'; ?> <strong><?php echo esc_html(self::RATE); ?>%</strong> <?php echo $en?'in bonus credits from every confirmed payment. Use your credits for a discount on your next package.':'бонусами від кожної підтвердженої оплати. Бонуси можна використати для знижки на наступний пакет.'; ?></p>
+   <p><small><?php echo $en?'Credits are added after a payment is confirmed. Refunds reverse the related reward.':'Бонуси нараховуються після підтвердження платежу. Повернення платежу скасовує відповідну винагороду.'; ?></small></p>
+   <label style="display:block;font-weight:600;margin:12px 0 6px"><?php echo $en?'Your personal referral link':'Ваше персональне посилання'; ?></label>
+   <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="uart-ref-link" readonly value="<?php echo esc_attr($url); ?>" style="flex:1;min-width:220px;padding:10px;border:1px solid #ccd5df;border-radius:8px"><button type="button" class="uart-button" onclick="var x=document.getElementById('uart-ref-link');x.select();if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(x.value)}else{document.execCommand('copy')}this.textContent='<?php echo $en?'Copied':'Скопійовано'; ?>';"><?php echo $en?'Copy':'Скопіювати'; ?></button></div>
    <div style="display:flex;gap:12px;flex-wrap:wrap;margin:16px 0">
-    <div style="padding:12px 16px;background:#f3f6fa;border-radius:10px"><small>Запрошено</small><div style="font-size:22px;font-weight:700"><?php echo esc_html($referrals); ?></div></div>
+    <div style="padding:12px 16px;background:#f3f6fa;border-radius:10px"><small><?php echo $en?'Invited':'Запрошено'; ?></small><div style="font-size:22px;font-weight:700"><?php echo esc_html($referrals); ?></div></div>
      
-    <div style="padding:12px 16px;background:#f3f6fa;border-radius:10px"><small>Баланс знижок</small><div style="font-size:22px;font-weight:700"><?php echo esc_html(number_format($discount,2).' USD'); ?></div></div>
+    <div style="padding:12px 16px;background:#f3f6fa;border-radius:10px"><small><?php echo $en?'Discount balance':'Баланс знижок'; ?></small><div style="font-size:22px;font-weight:700"><?php echo esc_html(number_format($discount,2).' USD'); ?></div></div>
    </div>
-   <h4>Мої реферали</h4>
-   <?php if ($ref_users) : ?><table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">Користувач</th><th style="text-align:left">Реєстрація</th><th style="text-align:left">Статус</th></tr></thead><tbody>
+   <h4><?php echo $en?'My referrals':'Мої реферали'; ?></h4>
+   <?php if ($ref_users) : ?><table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left"><?php echo $en?'User':'Користувач'; ?></th><th style="text-align:left"><?php echo $en?'Registered':'Реєстрація'; ?></th><th style="text-align:left"><?php echo $en?'Status':'Статус'; ?></th></tr></thead><tbody>
    <?php foreach($ref_users as $ru) : $ra=get_user_meta($ru->ID,'_ua_reels_client_access',true);$active=is_array($ra)&&($ra['status']??'')==='active'&&(!empty($ra['lifetime'])||(int)($ra['expires']??0)>time()); ?>
-   <tr><td><?php echo esc_html($ru->display_name); ?></td><td><?php echo esc_html(mysql2date('Y-m-d',$ru->user_registered)); ?></td><td><?php echo $active?'Оплатив':'Ще не оплатив'; ?></td></tr>
-   <?php endforeach; ?></tbody></table><?php else : ?><p>Поки що запрошених користувачів немає.</p><?php endif; ?>
-   <h4>Останні операції</h4>
-   <?php if ($entries) : ?><table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">Операція</th><th style="text-align:right">Сума</th><th style="text-align:left">Статус</th><th style="text-align:left">Дата</th></tr></thead><tbody>
+   <tr><td><?php echo esc_html($ru->display_name); ?></td><td><?php echo esc_html(mysql2date('Y-m-d',$ru->user_registered)); ?></td><td><?php echo $active?'<?php echo $en?'Paid':'Оплатив'; ?>':'<?php echo $en?'Not paid yet':'Ще не оплатив'; ?>'; ?></td></tr>
+   <?php endforeach; ?></tbody></table><?php else : ?><p><?php echo $en?'No referrals yet.':'Поки що запрошених користувачів немає.'; ?></p><?php endif; ?>
+   <h4><?php echo $en?'Recent activity':'Останні операції'; ?></h4>
+   <?php if ($entries) : ?><table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left"><?php echo $en?'Activity':'Операція'; ?></th><th style="text-align:right"><?php echo $en?'Amount':'Сума'; ?></th><th style="text-align:left"><?php echo $en?'Status':'Статус'; ?></th><th style="text-align:left"><?php echo $en?'Date':'Дата'; ?></th></tr></thead><tbody>
    <?php foreach($entries as $e) : ?><tr><td><?php echo esc_html($e->description ?: $e->entry_type); ?></td><td style="text-align:right"><?php echo esc_html(number_format((float)$e->amount,2).' '.$e->currency); ?></td><td><?php echo esc_html($e->status); ?></td><td><?php echo esc_html(mysql2date('Y-m-d',$e->created_at)); ?></td></tr><?php endforeach; ?>
-   </tbody></table><?php else : ?><p>Поки що операцій немає.</p><?php endif; ?>
+   </tbody></table><?php else : ?><p><?php echo $en?'No activity yet.':'Поки що операцій немає.'; ?></p><?php endif; ?>
   </section>
   <?php return ob_get_clean();
  }
@@ -308,20 +309,20 @@ final class UA_Reels_Trainer_Partners {
  }
 
  public function admin_menu() {
-  add_submenu_page('ua-reels-trainer','Партнерська програма','Партнерська програма','manage_options','uart-partners',array($this,'admin_page'));
+  add_submenu_page('ua-reels-trainer','<?php echo $en?'Partner programme':'Партнерська програма'; ?>','<?php echo $en?'Partner programme':'Партнерська програма'; ?>','manage_options','uart-partners',array($this,'admin_page'));
  }
 
  public function admin_page() {
   if (!current_user_can('manage_options')) return;
   global $wpdb; $p=$wpdb->get_results("SELECT * FROM ".$this->payouts_table()." ORDER BY id DESC LIMIT 100");
   $l=$wpdb->get_results("SELECT * FROM ".$this->ledger_table()." ORDER BY id DESC LIMIT 100");
-  echo '<div class="wrap"><h1>Партнерська програма</h1><p>Комісія: <strong>20%</strong>. Мінімальна виплата: <strong>$100</strong>. Грошові виплати наразі проходять після ручного підтвердження адміністратором.</p>';
+  echo '<div class="wrap"><h1><?php echo $en?'Partner programme':'Партнерська програма'; ?></h1><p>Комісія: <strong>20%</strong>. Мінімальна виплата: <strong>$100</strong>. Грошові виплати наразі проходять після ручного підтвердження адміністратором.</p>';
   echo '<p><a class="button button-primary" href="'.esc_url(wp_nonce_url(admin_url('admin-post.php?action=uart_partner_export'),'uart_partner_export')).'">Експорт партнерських операцій (CSV)</a></p><h2>Запити на виплату</h2>';
-  echo '<table class="widefat striped"><tr><th>Партнер</th><th>PayPal</th><th>Сума</th><th>Статус</th><th>Дата</th><th>Дія</th></tr>';
+  echo '<table class="widefat striped"><tr><th>Партнер</th><th>PayPal</th><th><?php echo $en?'Amount':'Сума'; ?></th><th><?php echo $en?'Status':'Статус'; ?></th><th><?php echo $en?'Date':'Дата'; ?></th><th>Дія</th></tr>';
   foreach($p as $r){$u=get_user_by('id',$r->partner_id);echo '<tr><td>'.esc_html($u?$u->user_email:$r->partner_id).'</td><td>'.esc_html($r->paypal_email).'</td><td>'.esc_html($r->amount.' '.$r->currency).'</td><td>'.esc_html($r->status).'</td><td>'.esc_html($r->created_at).'</td><td>';
    if($r->status==='pending'){foreach(array('paid'=>'Позначити виплаченим','declined'=>'Відхилити') as $status=>$label){echo '<form style="display:inline-block;margin-right:5px" method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="uart_partner_payout_decision"><input type="hidden" name="payout_id" value="'.absint($r->id).'"><input type="hidden" name="decision" value="'.esc_attr($status).'">';wp_nonce_field('uart_partner_payout_'.$r->id);echo '<button class="button" type="submit">'.esc_html($label).'</button></form>';}}
    echo '</td></tr>';
-  } echo '</table><h2>Останні партнерські операції</h2><table class="widefat striped"><tr><th>Партнер ID</th><th>Запрошений ID</th><th>Замовлення</th><th>Гаманець</th><th>Тип</th><th>Сума</th><th>Статус</th><th>Дата</th></tr>';
+  } echo '</table><h2>Останні партнерські операції</h2><table class="widefat striped"><tr><th>Партнер ID</th><th>Запрошений ID</th><th>Замовлення</th><th>Гаманець</th><th>Тип</th><th><?php echo $en?'Amount':'Сума'; ?></th><th><?php echo $en?'Status':'Статус'; ?></th><th><?php echo $en?'Date':'Дата'; ?></th></tr>';
   foreach($l as $e)echo '<tr><td>'.absint($e->partner_id).'</td><td>'.absint($e->referred_user_id).'</td><td>'.esc_html($e->order_id).'</td><td>'.esc_html($e->wallet).'</td><td>'.esc_html($e->entry_type).'</td><td>'.esc_html($e->amount.' '.$e->currency).'</td><td>'.esc_html($e->status).'</td><td>'.esc_html($e->created_at).'</td></tr>';
   echo '</table><p>Показано останні 100 записів кожного типу.</p></div>';
  }
