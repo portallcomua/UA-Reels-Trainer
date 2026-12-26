@@ -45,6 +45,7 @@ final class UA_Reels_Trainer_Assessment {
   if(!is_user_logged_in())wp_send_json_error(array('message'=>'Увійдіть у свій акаунт.'),401);
   check_ajax_referer('uart_assessment','nonce');
   $billing=get_option('uart_client_billing',array());$user=get_userdata(get_current_user_id());
+  if(get_user_meta(get_current_user_id(),'_uart_email_verified',true)==='0')wp_send_json_error(array('message'=>'Спочатку підтверди email.'),403);
   $white=is_array($billing['whitelist_emails']??null)?array_map('strtolower',$billing['whitelist_emails']):array();
   $access=get_user_meta(get_current_user_id(),'_ua_reels_client_access',true);
   $paid=is_array($access)&&($access['status']??'')==='active'&&(!empty($access['lifetime'])||(int)($access['expires']??0)>time());
@@ -71,12 +72,12 @@ final class UA_Reels_Trainer_Assessment {
   $uid=$this->valid_request();
   $direction=sanitize_key($_POST['direction']??'uk-en');$scene=sanitize_key($_POST['scene']??'');
   $story=sanitize_textarea_field(wp_unslash($_POST['story']??''));$answer=sanitize_textarea_field(wp_unslash($_POST['answer']??''));
-  if(!in_array($direction,array('uk-en','en-uk'),true)||!$scene||mb_strlen($story)<30||mb_strlen($answer)<20||mb_strlen($answer)>12000)wp_send_json_error(array('message'=>'Додай змістовний переказ уроку текстом або через диктування.'),400);
+  if(!in_array($direction,array('uk-en','en-uk'),true)||!$scene||strlen($story)<30||strlen($answer)<20||strlen($answer)>24000)wp_send_json_error(array('message'=>'Додай змістовний переказ уроку текстом або через диктування.'),400);
   $s=wp_parse_args(get_option(self::OPTION,array()),self::defaults());
   if(empty($s['enabled'])||empty($s['api_key'])||empty($s['endpoint'])||empty($s['model']))wp_send_json_error(array('message'=>'AI-перевірка ще не налаштована адміністратором. Текст відповіді не оцінювався.'),503);
   $answer_language=$direction==='uk-en'?'Ukrainian':'English';
   $prompt='You are a careful language-learning assessor. The learner retells the complete mixed-language story in '.$answer_language.'. Do not require literal translation. Accept natural paraphrase if meaning is preserved. Score exactly: meaning/content accuracy 40, completeness/key details 30, meaning of key words/constructions 20, coherence/clarity 10. Return ONLY valid JSON with keys score (integer 0-100), strengths (array of short strings), omissions (array of short strings), recommendations (array of short strings), breakdown (object with meaning, completeness, vocabulary, coherence integer subscores whose maximums are 40,30,20,10). Do not award points for length alone. Story:\n'.$story.'\nLearner retelling:\n'.$answer;
-  $response=wp_remote_post($s['endpoint'],array('timeout'=>45,'headers'=>array('Authorization'=>'Bearer '.$s['api_key'],'Content-Type'=>'application/json','HTTP-Referer'=>home_url('/'),'X-Title'=>'UA Reels Trainer'),'body'=>wp_json_encode(array('model'=>$s['model'],'temperature'=>0.1,'response_format'=>array('type'=>'json_object'),'messages'=>array(array('role'=>'system','content'=>'Return strict JSON only.'),array('role'=>'user','content'=>$prompt))))));
+  $response=wp_remote_post($s['endpoint'],array('timeout'=>45,'headers'=>array('Authorization'=>'Bearer '.$s['api_key'],'Content-Type'=>'application/json','HTTP-Referer'=>home_url('/'),'X-Title'=>'UA Reels Trainer'),'body'=>wp_json_encode(array('model'=>$s['model'],'temperature'=>0.1,'messages'=>array(array('role'=>'system','content'=>'Return strict JSON only.'),array('role'=>'user','content'=>$prompt))))));
   if(is_wp_error($response))wp_send_json_error(array('message'=>'Не вдалося зв’язатися з AI-провайдером. Спробуй пізніше.'),502);
   $status=(int)wp_remote_retrieve_response_code($response);$body=json_decode(wp_remote_retrieve_body($response),true);
   if($status<200||$status>=300||empty($body['choices'][0]['message']['content']))wp_send_json_error(array('message'=>'AI-провайдер повернув помилку (HTTP '.$status.'). Перевір endpoint, модель і API key.'),502);
@@ -85,7 +86,11 @@ final class UA_Reels_Trainer_Assessment {
   $caps=array('meaning'=>40,'completeness'=>30,'vocabulary'=>20,'coherence'=>10);$sum=0;$breakdown=array();
   foreach($caps as $k=>$cap){$v=max(0,min($cap,(int)($result['breakdown'][$k]??0)));$breakdown[$k]=$v;$sum+=$v;}
   $saved=array('score'=>$sum,'breakdown'=>$breakdown,'strengths'=>array_slice(array_map('sanitize_text_field',(array)($result['strengths']??array())),0,8),'omissions'=>array_slice(array_map('sanitize_text_field',(array)($result['omissions']??array())),0,8),'recommendations'=>array_slice(array_map('sanitize_text_field',(array)($result['recommendations']??array())),0,8),'direction'=>$direction,'scene'=>$scene,'created_at'=>time());
-  $history=get_user_meta($uid,'_uart_assessment_history',true);if(!is_array($history))$history=array();array_unshift($history,$saved);update_user_meta($uid,'_uart_assessment_history',array_slice($history,0,50));
+  $history=get_user_meta($uid,'_uart_assessment_history',true);if(!is_array($history))$history=array();
+  if(empty($history[$direction])||!is_array($history[$direction]))$history[$direction]=array();
+  if(empty($history[$direction][$scene])||!is_array($history[$direction][$scene]))$history[$direction][$scene]=array();
+  array_unshift($history[$direction][$scene],$saved);$history[$direction][$scene]=array_slice($history[$direction][$scene],0,10);
+  update_user_meta($uid,'_uart_assessment_history',$history);
   wp_send_json_success(array('result'=>$saved));
  }
  public function frontend_data($uid,$direction){
