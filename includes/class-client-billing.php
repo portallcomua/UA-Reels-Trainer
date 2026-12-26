@@ -14,6 +14,8 @@ final class UA_Reels_Trainer_Client_Billing {
    order_id varchar(100) NOT NULL, user_id bigint(20) unsigned NOT NULL DEFAULT 0,
    email varchar(190) NOT NULL DEFAULT '', plan_key varchar(40) NOT NULL,
    provider varchar(30) NOT NULL, amount decimal(18,4) NOT NULL DEFAULT 0,
+   gross_amount decimal(18,4) NOT NULL DEFAULT 0,
+   discount_amount decimal(18,4) NOT NULL DEFAULT 0,
    currency varchar(10) NOT NULL DEFAULT 'USD', status varchar(30) NOT NULL DEFAULT 'pending',
    provider_ref varchar(190) NOT NULL DEFAULT '', raw_payload longtext NULL,
    created_at datetime NOT NULL, updated_at datetime NOT NULL,
@@ -38,7 +40,7 @@ final class UA_Reels_Trainer_Client_Billing {
   add_action('admin_post_uart_billing_export_xlsx',array($this,'export_xlsx'));
   add_action('admin_post_uart_billing_checkout',array($this,'checkout'));
   add_action('rest_api_init',array($this,'routes'));
-  if(get_option('uart_client_billing_db_version')!== '1.1.0'){ self::activate(); update_option('uart_client_billing_db_version','1.1.0',false); }
+  if(get_option('uart_client_billing_db_version')!== '1.2.0'){ self::activate(); update_option('uart_client_billing_db_version','1.2.0',false); }
  }
  public function menu(){ add_submenu_page('ua-reels-trainer','Оплати учнів','Оплати учнів','manage_options','uart-client-billing',array($this,'page')); }
  public function page(){
@@ -121,7 +123,7 @@ final class UA_Reels_Trainer_Client_Billing {
  private function table(){global $wpdb;return $wpdb->prefix.'uart_client_transactions';}
  private function tx($data){global $wpdb;$wpdb->insert($this->table(),array(
   'order_id'=>$data['order_id'],'user_id'=>(int)$data['user_id'],'email'=>sanitize_email($data['email']),
-  'plan_key'=>$data['plan_key'],'provider'=>$data['provider'],'amount'=>(float)$data['amount'],'currency'=>$data['currency'],
+  'plan_key'=>$data['plan_key'],'provider'=>$data['provider'],'amount'=>(float)$data['amount'],'gross_amount'=>(float)($data['gross_amount']??$data['amount']),'discount_amount'=>(float)($data['discount_amount']??0),'currency'=>$data['currency'],
   'status'=>$data['status']??'pending','provider_ref'=>$data['provider_ref']??'','raw_payload'=>wp_json_encode($data['payload']??array()),
   'created_at'=>gmdate('Y-m-d H:i:s'),'updated_at'=>gmdate('Y-m-d H:i:s')
  ));}
@@ -135,8 +137,12 @@ final class UA_Reels_Trainer_Client_Billing {
   if(!is_user_logged_in())wp_die('Login required',401);$k=sanitize_key($_POST['plan']??'');check_admin_referer('uart_checkout_'.$k);
   $s=$this->s();$p=$s['plans'][$k]??null;if(!$p||empty($s['liqpay']['enabled']))wp_die('Payment method unavailable',400);
   $u=wp_get_current_user();$oid='uart-'.$u->ID.'-'.wp_generate_password(18,false,false);
-  $this->tx(array('order_id'=>$oid,'user_id'=>$u->ID,'email'=>$u->user_email,'plan_key'=>$k,'provider'=>'liqpay','amount'=>$p['amount'],'currency'=>$p['currency']));
-  $payload=array('public_key'=>$s['liqpay']['public_key'],'version'=>3,'action'=>'pay','amount'=>(float)$p['amount'],'currency'=>$p['currency'],'description'=>$p['name'],'order_id'=>$oid,'server_url'=>rest_url('ua-reels-trainer/v1/webhook/liqpay'),'result_url'=>home_url('/'));
+  $gross=round((float)$p['amount'],2);$discount=0;
+  if(class_exists('UA_Reels_Trainer_Partners')){$discount=min($gross,UA_Reels_Trainer_Partners::instance()->discount_balance($u->ID,$p['currency']));}
+  $charge=round(max(0,$gross-$discount),2);
+  $this->tx(array('order_id'=>$oid,'user_id'=>$u->ID,'email'=>$u->user_email,'plan_key'=>$k,'provider'=>'liqpay','amount'=>$charge,'gross_amount'=>$gross,'discount_amount'=>$discount,'currency'=>$p['currency'],'status'=>$charge<=0?'paid':'pending'));
+  if($charge<=0){$this->access($u->ID,$k,'partner_discount');if($discount>0)UA_Reels_Trainer_Partners::instance()->consume_discount($u->ID,$discount,$p['currency'],$oid);wp_safe_redirect(add_query_arg('uart_access','active',home_url('/')));exit;}
+  $payload=array('public_key'=>$s['liqpay']['public_key'],'version'=>3,'action'=>'pay','amount'=>$charge,'currency'=>$p['currency'],'description'=>$p['name'],'order_id'=>$oid,'server_url'=>rest_url('ua-reels-trainer/v1/webhook/liqpay'),'result_url'=>home_url('/'));
   $data=base64_encode(wp_json_encode($payload));$sig=base64_encode(hash('sha3-256',$s['liqpay']['private_key'].$data.$s['liqpay']['private_key'],true));
   echo '<form id="pay" method="post" action="https://www.liqpay.ua/api/3/checkout"><input type="hidden" name="data" value="'.esc_attr($data).'"><input type="hidden" name="signature" value="'.esc_attr($sig).'"></form><script>document.getElementById("pay").submit()</script>';exit;
  }
@@ -155,12 +161,13 @@ final class UA_Reels_Trainer_Client_Billing {
   foreach($s['plans'] as $k=>$v)if($planid&&(string)($v['freemius_plan_id']??'')===$planid)$key=$k;
   $email=sanitize_email($this->recursive($p,array('email','user_email')));$u=$email?get_user_by('email',$email):false;
   if(!$u||!$key)return new WP_Error('mapping_missing','User email or plan ID was not matched',array('status'=>422));
-  if(strpos($type,'refund')!==false||strpos($type,'dispute.lost')!==false){update_user_meta($u->ID,'_ua_reels_client_access',array('status'=>'expired','expires'=>time(),'lifetime'=>false,'updated'=>time(),'source'=>'freemius'));return rest_ensure_response(array('ok'=>true,'revoked'=>true));}
+  if(strpos($type,'refund')!==false||strpos($type,'dispute.lost')!==false){$refund_ref=(string)$this->recursive($p,array('payment_id','original_payment_id','transaction_id'));global $wpdb;$refunded=$refund_ref?$wpdb->get_row($wpdb->prepare("SELECT * FROM ".$this->table()." WHERE provider='freemius' AND provider_ref=%s",$refund_ref)):null;if($refunded){$wpdb->update($this->table(),array('status'=>'refunded','updated_at'=>gmdate('Y-m-d H:i:s')),array('order_id'=>$refunded->order_id));do_action('uart_payment_refunded',$refunded->order_id,$refunded->user_id);}update_user_meta($u->ID,'_ua_reels_client_access',array('status'=>'expired','expires'=>time(),'lifetime'=>false,'updated'=>time(),'source'=>'freemius'));return rest_ensure_response(array('ok'=>true,'revoked'=>true));}
   if(strpos($type,'cancel')!==false){$a=get_user_meta($u->ID,'_ua_reels_client_access',true);if(is_array($a)){$a['cancelled']=true;update_user_meta($u->ID,'_ua_reels_client_access',$a);}return rest_ensure_response(array('ok'=>true,'cancelled'=>true));}
   if($type!=='payment.created')return rest_ensure_response(array('ok'=>true,'ignored'=>$type));
   $eid=(string)$this->recursive($p,array('id','event_id','payment_id'));$oid='fs-'.($eid?:hash('sha256',$raw));
   global $wpdb;$exists=$wpdb->get_var($wpdb->prepare('SELECT id FROM '.$this->table().' WHERE order_id=%s',$oid));
-  if(!$exists){$this->tx(array('order_id'=>$oid,'user_id'=>$u->ID,'email'=>$email,'plan_key'=>$key,'provider'=>'freemius','amount'=>$this->recursive($p,array('amount'))?:$s['plans'][$key]['amount'],'currency'=>$this->recursive($p,array('currency'))?:$s['plans'][$key]['currency'],'status'=>'paid','provider_ref'=>$eid,'payload'=>$p));$this->access($u->ID,$key,'freemius');}
+  if(!$exists){$paid_amount=(float)($this->recursive($p,array('amount'))?:$s['plans'][$key]['amount']);$paid_currency=$this->recursive($p,array('currency'))?:$s['plans'][$key]['currency'];
+   $this->tx(array('order_id'=>$oid,'user_id'=>$u->ID,'email'=>$email,'plan_key'=>$key,'provider'=>'freemius','amount'=>$paid_amount,'gross_amount'=>$paid_amount,'currency'=>$paid_currency,'status'=>'paid','provider_ref'=>$eid,'payload'=>$p));$this->access($u->ID,$key,'freemius');do_action('uart_payment_confirmed',$u->ID,$paid_amount,$paid_currency,$oid,$key,'freemius');}
   return rest_ensure_response(array('ok'=>true,'duplicate'=>(bool)$exists));
  }
  public function liqpay($req){
@@ -173,7 +180,11 @@ final class UA_Reels_Trainer_Client_Billing {
   $status=sanitize_key($p['status']??'unknown');$wpdb->update($t,array('status'=>$status,'provider_ref'=>sanitize_text_field($p['payment_id']??''),'raw_payload'=>wp_json_encode($p),'updated_at'=>gmdate('Y-m-d H:i:s')),array('order_id'=>$p['order_id']));
   if($status==='success'&&abs((float)$r->amount-(float)($p['amount']??0))<0.001&&strtoupper($r->currency)===strtoupper((string)($p['currency']??''))&&$r->status!=='paid'){
    $wpdb->update($t,array('status'=>'paid'),array('order_id'=>$p['order_id']));$this->access((int)$r->user_id,$r->plan_key,'liqpay');
-  }return rest_ensure_response(array('ok'=>true));
+   if((float)($r->discount_amount??0)>0&&class_exists('UA_Reels_Trainer_Partners'))UA_Reels_Trainer_Partners::instance()->consume_discount((int)$r->user_id,(float)$r->discount_amount,$r->currency,$r->order_id);
+   do_action('uart_payment_confirmed',(int)$r->user_id,(float)$r->amount,$r->currency,$r->order_id,$r->plan_key,'liqpay');
+  }
+  if(in_array($status,array('reversed','refund','refunded'),true)&&$r->status==='paid'){do_action('uart_payment_refunded',$r->order_id,(int)$r->user_id);update_user_meta((int)$r->user_id,'_ua_reels_client_access',array('status'=>'expired','expires'=>time(),'lifetime'=>false,'updated'=>time(),'source'=>'liqpay_refund'));}
+  return rest_ensure_response(array('ok'=>true));
  }
  private function students(){
   $users=get_users(array('meta_key'=>'_ua_reels_client_access','number'=>200,'orderby'=>'registered','order'=>'DESC'));
