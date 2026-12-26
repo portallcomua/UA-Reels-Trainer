@@ -51,6 +51,7 @@ final class UA_Reels_Trainer_Reader {
    </section>
    <p class="uart-reader-footnote">Озвучення перемикає український та англійський голоси відповідно до мови кожного фрагмента.</p>
   </div>
+  <?php echo class_exists('UA_Reels_Trainer_Partners') ? UA_Reels_Trainer_Partners::instance()->dashboard_html() : ''; ?>
   <?php return ob_get_clean();
  }
  public function admin_menu(){add_submenu_page('ua-reels-trainer','Змішані історії','Історії (10 сцен)','manage_options','uart-reading-library',array($this,'admin_page'));}
