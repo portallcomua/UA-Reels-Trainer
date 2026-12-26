@@ -1,24 +1,15 @@
 <?php
 if (!defined('ABSPATH')) exit;
-/*
- * Original sample content demonstrating the Frank-style reading pattern.
- * Each fragment: English sentence || literal Ukrainian translation || short note.
- */
+/* Ten original mixed-language reading scenes. Latin and Cyrillic runs are spoken with their matching voices. */
 return array(
- 'first-day' => array(
-  'title' => 'The First Day in a New Town',
-  'level' => 'A1–A2',
-  'category' => 'Everyday stories',
-  'description' => 'A short story about a new beginning.',
-  'fragments' => array(
-   array('en'=>'When Anna arrived in the small town, the sun was already setting.','uk'=>'Коли Анна прибула до маленького міста, сонце вже сідало.','note'=>'Past Simple для події; Past Continuous часто описує тло.'),
-   array('en'=>'She had never been there before, so every street looked unfamiliar.','uk'=>'Вона ніколи раніше там не була, тому кожна вулиця здавалася незнайомою.','note'=>'had never been — Past Perfect: досвід до певного моменту в минулому.'),
-   array('en'=>'At the station, an old man noticed her map and smiled.','uk'=>'На вокзалі літній чоловік помітив її мапу й усміхнувся.','note'=>'notice — помітити; station — вокзал або станція.'),
-   array('en'=>'“Are you looking for the old library?” he asked.','uk'=>'«Ви шукаєте стару бібліотеку?» — запитав він.','note'=>'look for — шукати; Present Continuous описує дію зараз.'),
-   array('en'=>'Anna nodded, and the man showed her a quiet road behind the market.','uk'=>'Анна кивнула, і чоловік показав їй тиху дорогу за ринком.','note'=>'show someone something — показати комусь щось.'),
-   array('en'=>'“You will find it easily,” he said. “People here are always ready to help.”','uk'=>'«Ви легко її знайдете», — сказав він. «Люди тут завжди готові допомогти».','note'=>'be ready to do something — бути готовим щось зробити.')
-  ),
-  'clean'=>'When Anna arrived in the small town, the sun was already setting. She had never been there before, so every street looked unfamiliar. At the station, an old man noticed her map and smiled. “Are you looking for the old library?” he asked. Anna nodded, and the man showed her a quiet road behind the market. “You will find it easily,” he said. “People here are always ready to help.”',
-  'free'=>1
- )
+ 'morning-city'=>array('title'=>'Ранок у великому місті','theme'=>'city','description'=>'Місто прокидається, а ти вже ловиш нові слова.','text'=>'Сьогодні morning почався незвично рано. Я взяв свою coffee і вийшов на busy street. Біля старої bakery пахло fresh bread, а водій автобуса привітно сказав: Good morning! Я посміхнувся й подумав: what a beautiful day.'),
+ 'airport-trip'=>array('title'=>'Подорож починається','theme'=>'travel','description'=>'Маленька пригода в аеропорту.','text'=>'Наш flight затримали на годину, тому ми спокійно знайшли quiet place біля великого window. Я перевірив boarding pass, купив water і написав другу: Don’t worry, everything is under control. Попереду нова country і багато exciting moments.'),
+ 'coffee-date'=>array('title'=>'Зустріч за кавою','theme'=>'cafe','description'=>'Невимушена розмова, у якій англійська стає природною.','text'=>'Я прийшов до маленького café трохи раніше. Вона замовила cappuccino, а я — black coffee без sugar. Ми говорили про movies, music і плани на weekend. Раптом вона засміялася: You know, your English is getting better! І ця фраза зробила мій день.'),
+ 'new-project'=>array('title'=>'Новий робочий проєкт','theme'=>'work','description'=>'Команда, дедлайни та хороша ідея.','text'=>'У понеділок наша team почала новий project. Менеджер відкрив presentation і сказав: We have a clear goal. Спочатку завдань здавалося too many, але ми розділили work, визначили deadline і домовилися підтримувати одне одного. До вечора кожен уже знав the next step.'),
+ 'smart-shopping'=>array('title'=>'Розумні покупки','theme'=>'shopping','description'=>'Звичайний похід у магазин із корисною лексикою.','text'=>'У магазині я побачив чудову jacket, але не знав свій size. Продавчиня усміхнулася: Would you like to try it on? Я зайшов у fitting room, подивився в mirror і зрозумів — perfect fit! На касі заплатив by card та попросив receipt.'),
+ 'digital-evening'=>array('title'=>'Вечір із технологіями','theme'=>'tech','description'=>'Коли техніка допомагає, а не заважає.','text'=>'Увечері я відкрив laptop, щоб finish an important task. Раптом internet connection зник. Я перевірив settings, перезапустив router і нарешті побачив зелений status light. Great! Тепер можна save the document, відправити email і нарешті relax.'),
+ 'forest-walk'=>array('title'=>'Прогулянка лісом','theme'=>'nature','description'=>'Тиша природи та нові слова в контексті.','text'=>'Ми вирушили на long walk ще до світанку. Повітря було fresh, дерева тихо шуміли, а маленька river блищала між камінням. Я зупинився, зробив deep breath і почув birds singing. Sometimes the best plan is no plan at all.'),
+ 'unexpected-friend'=>array('title'=>'Несподіваний друг','theme'=>'friends','description'=>'Іноді одна розмова змінює цілий день.','text'=>'На зупинці я зустрів чоловіка з funny little dog. Пес одразу підбіг до мене, ніби ми old friends. Його власник запитав: Do you live around here? Ми розговорилися, обмінялися names і домовилися зустрітися again. Нові знайомства починаються з простого hello.'),
+ 'home-cooking'=>array('title'=>'Вечеря вдома','theme'=>'kitchen','description'=>'Готуємо вечерю й непомітно вчимо англійську.','text'=>'Сьогодні я вирішив cook something special. Нарізав fresh vegetables, додав olive oil, трохи salt і black pepper. Поки страва готувалася, на кухні звучала favourite music. Через двадцять хвилин dinner was ready. Уся родина сказала: It smells wonderful!'),
+ 'weekend-plan'=>array('title'=>'Ідеальний вихідний','theme'=>'weekend','description'=>'Плани на день, який хочеться запам’ятати.','text'=>'У суботу ми вирішили forget about work і провести день outdoors. Спочатку був маленький breakfast, потім прогулянка біля lake, а ввечері — old movie та теплий чай. Телефони майже весь день лежали в bags. That was exactly what we needed.')
 );
