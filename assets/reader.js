@@ -131,6 +131,7 @@ function init(root){
  back.addEventListener('click',()=>{halt();reader.hidden=true;list.hidden=false;});
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='playing'){synth.pause();state='paused';setButton();}});
  if(synth)synth.onvoiceschanged=()=>{chooseVoice('uk-UA');chooseVoice('en-US');};
+ if(d.startScene){const selected=list.querySelector('[data-scene="'+d.startScene+'"]');if(selected)selected.click();}
 }
 document.addEventListener('DOMContentLoaded',()=>document.querySelectorAll('[data-ua-reels-reader]').forEach(init));
 })();
