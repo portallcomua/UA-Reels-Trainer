@@ -136,7 +136,6 @@ final class UA_Reels_Trainer_Reader {
    </div>
    <?php return ob_get_clean();
   }
-  }
   $uid=get_current_user_id();
   if(get_user_meta($uid,'_uart_email_verified',true)==='0')return '<div class="uart-reader-locked"><h2>'.($en?'Confirm your email':'Підтверди email').'</h2><p>'.($en?'We sent you a confirmation link. Check your inbox and spam folder, then refresh this page.':'Ми надіслали лист із посиланням для підтвердження адреси. Перевір пошту та папку «Спам», а потім онови сторінку.').'</p></div>';
   $has_access=$this->has_access($uid);$visible=$has_access?$stories:array();
