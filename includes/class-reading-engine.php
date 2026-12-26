@@ -78,7 +78,7 @@ final class UA_Reels_Trainer_Reader {
     continue;
    }
    $start=(int)get_user_meta($uid,'_ua_reels_trial_started',true);if(!$start)continue;
-   $billing=get_option('uart_client_billing',array());$trial_days=min(30,max(1,absint($billing['trial_days']??5)));$expiry=$start+$trial_days*DAY_IN_SECONDS;$key=(string)$expiry;
+   $billing=get_option('uart_client_billing',array());$trial_days=min(5,max(1,absint($billing['trial_days']??5)));$expiry=$start+$trial_days*DAY_IN_SECONDS;$key=(string)$expiry;
    if($expiry>time()&&$expiry-time()<=3*DAY_IN_SECONDS&&get_user_meta($uid,'_uart_trial_reminder_sent',true)!==$key){
     wp_mail($email,'Твій trial UA Reels Trainer скоро завершиться',"Нагадуємо: ".$trial_days."-денний пробний доступ завершується ".wp_date('d.m.Y',$expiry).". Обери пакет у тренажері, щоб не переривати навчання: ". $this->trainer_url());
     update_user_meta($uid,'_uart_trial_reminder_sent',$key);
@@ -112,16 +112,23 @@ final class UA_Reels_Trainer_Reader {
   $direction=sanitize_key(wp_unslash($_GET['uart_direction']??'uk-en'));
   if(!in_array($direction,array('uk-en','en-uk'),true))$direction='uk-en';
   $stories=$this->stories($direction);
-  if(!is_user_logged_in()){
+  $uid=get_current_user_id();
+  if($uid&&get_user_meta($uid,'_uart_email_verified',true)==='0')return '<div class="uart-reader-locked"><h2>'.($en?'Confirm your email':'Підтверди email').'</h2><p>'.($en?'We sent you a confirmation link. Check your inbox and spam folder, then refresh this page.':'Ми надіслали лист із посиланням для підтвердження адреси. Перевір пошту та папку «Спам», а потім онови сторінку.').'</p></div>';
+  $paid=$uid?$this->paid_access($uid):false;
+  $can_learn=$uid&&($this->has_access($uid));
+  $trial_active=$can_learn&&!$paid;
+  $is_expired=$uid&&!$can_learn;
+  $visible=$trial_active?array_slice($stories,0,5,true):$stories;
+  if(!is_user_logged_in()||!$can_learn){
    wp_enqueue_style('uart-reader',UA_REELS_TRAINER_URL.'assets/reader.css',array(),UA_REELS_TRAINER_VERSION);
    wp_enqueue_script('uart-reader',UA_REELS_TRAINER_URL.'assets/reader.js',array(),UA_REELS_TRAINER_VERSION,true);
    $public=array();
-   foreach($stories as $key=>$story){
+   foreach($visible as $key=>$story){
     $text=sanitize_textarea_field($story['text']??'');if($text==='')continue;
     $public[$key]=array('title'=>sanitize_text_field($story['title']??$key),'theme'=>sanitize_key($story['theme']??'city'),'description'=>sanitize_text_field($story['description']??''),'text'=>$text);
    }
    wp_localize_script('uart-reader','UARtReader',array(
-    'scenes'=>$public,'direction'=>$direction,'startScene'=>sanitize_key(wp_unslash($_GET['uart_scene']??'')),'guest'=>true,
+    'scenes'=>$public,'direction'=>$direction,'startScene'=>sanitize_key(wp_unslash($_GET['uart_scene']??'')),'guest'=>true,'accessState'=>$is_expired?'expired':'visitor',
     'registerUrl'=>wp_registration_url(),'loginUrl'=>wp_login_url(),
     'assessment'=>array('ajaxUrl'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('uart_assessment'))
    ));
@@ -137,13 +144,13 @@ final class UA_Reels_Trainer_Reader {
      <article class="uart-scene"><div class="uart-scene-overlay"></div><div class="uart-scene-content"><h3 class="uart-reader-title"></h3><p class="uart-scene-description"></p><div class="uart-mixed-text" aria-live="polite"></div></div><div class="uart-reader-actions"><button type="button" class="uart-listen"><?php echo $en?'▶ Listen':'▶ Прослухати'; ?></button><button type="button" class="uart-stop"><?php echo $en?'■ Stop':'■ Зупинити'; ?></button><button type="button" class="uart-assessment-gate"><?php echo $en?'Check understanding':'Перевірити знання'; ?></button></div></article>
     </section>
     <p class="uart-reader-footnote"><?php echo $en?'Tap an underlined word to hear it separately.':'Натисни на підкреслене слово, щоб прослухати його окремо.'; ?></p>
-    <div class="uart-auth-gate" hidden role="dialog" aria-modal="true" aria-labelledby="uart-auth-title"><div class="uart-auth-gate-card"><button type="button" class="uart-auth-close" aria-label="Close">×</button><h3 id="uart-auth-title"><?php echo $en?'Create your free account':'Зареєструйся, щоб почати навчання'; ?></h3><p><?php echo $en?'Register to listen, practise and track your progress. Your 5-day free trial starts after email confirmation.':'Створи акаунт, щоб слухати, практикуватися та зберігати прогрес. Безкоштовний 5-денний trial почнеться після підтвердження email.'; ?></p><a class="uart-button uart-auth-register" href="<?php echo esc_url(wp_registration_url()); ?>"><?php echo $en?'Create account':'Зареєструватися'; ?></a><a class="uart-button uart-button-light uart-auth-login" href="<?php echo esc_url(wp_login_url()); ?>"><?php echo $en?'Log in':'Увійти'; ?></a></div></div>
+    <div class="uart-auth-gate" hidden role="dialog" aria-modal="true" aria-labelledby="uart-auth-title"><div class="uart-auth-gate-card"><button type="button" class="uart-auth-close" aria-label="Close">×</button><h3 id="uart-auth-title"><?php echo $is_expired?($en?'Your free trial has ended':'Твій пробний період завершився'):($en?'Create your free account':'Зареєструйся, щоб почати навчання'); ?></h3><p><?php echo $is_expired?($en?'Reading remains free. Choose a package to unlock listening, word audio, AI assessment and saved learning progress.':'Читання залишається безкоштовним. Обери пакет, щоб відкрити прослуховування, озвучення слів, AI-перевірку та збереження навчального прогресу.'):($en?'Create a free account to unlock a 5-day trial with 5 topics and all learning features.':'Створи безкоштовний акаунт, щоб отримати 5 днів trial із 5 темами та всіма навчальними функціями.'); ?></p><a class="uart-button uart-auth-register" href="<?php echo esc_url(wp_registration_url()); ?>" <?php echo $is_expired?'hidden':''; ?>><?php echo $en?'Create account':'Зареєструватися'; ?></a><a class="uart-button uart-button-light uart-auth-login" href="<?php echo esc_url(wp_login_url()); ?>" <?php echo $is_expired?'hidden':''; ?>><?php echo $en?'Log in':'Увійти'; ?></a><a class="uart-button uart-expired-plans" href="#uart-access-plans" hidden><?php echo $en?'View access plans':'Переглянути тарифи'; ?></a></div></div>
    </div>
+   <?php if(class_exists('UA_Reels_Trainer_Client_Billing')): ?><details id="uart-access-plans" class="uart-account-accordion uart-plan-offer"><summary><?php echo $en?'Access plans':'Тарифи та можливості'; ?></summary><div class="uart-accordion-content"><p><?php echo $en?'Reading is always free. A package unlocks all learning features and all topics.':'Читання завжди безкоштовне. Пакет відкриває всі навчальні функції та всі теми.'; ?></p><?php echo UA_Reels_Trainer_Client_Billing::instance()->render_plans(); ?></div></details><?php endif; ?>
+  <?php if($uid&&class_exists('UA_Reels_Trainer_Partners')): ?><details class="uart-account-accordion uart-partner-accordion"><summary><?php echo $en?'Partner programme':'Партнерська програма'; ?></summary><div class="uart-accordion-content"><?php echo UA_Reels_Trainer_Partners::instance()->dashboard_html(); ?></div></details><?php endif; ?>
    <?php return ob_get_clean();
   }
-  $uid=get_current_user_id();
-  if(get_user_meta($uid,'_uart_email_verified',true)==='0')return '<div class="uart-reader-locked"><h2>'.($en?'Confirm your email':'Підтверди email').'</h2><p>'.($en?'We sent you a confirmation link. Check your inbox and spam folder, then refresh this page.':'Ми надіслали лист із посиланням для підтвердження адреси. Перевір пошту та папку «Спам», а потім онови сторінку.').'</p></div>';
-  $has_access=$this->has_access($uid);$visible=$has_access?$stories:array();
+  $has_access=true;
   $trial_start=(int)get_user_meta(get_current_user_id(),'_ua_reels_trial_started',true);
   $billing=get_option('uart_client_billing',array());$trial_days=isset($billing['trial_days'])?min(30,max(1,absint($billing['trial_days']))):5;
   $trial_expiry=$trial_start?($trial_start+$trial_days*DAY_IN_SECONDS):0;
