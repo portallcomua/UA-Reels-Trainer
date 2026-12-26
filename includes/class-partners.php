@@ -7,7 +7,7 @@ if (!defined('ABSPATH')) exit;
  */
 final class UA_Reels_Trainer_Partners {
  const OPTION = 'uart_partner_settings';
- const DB_VERSION = '1.0.0';
+ const DB_VERSION = '1.1.0';
  const RATE = 20;
  const MIN_PAYOUT = 100;
  private static $instance;
@@ -49,7 +49,11 @@ final class UA_Reels_Trainer_Partners {
    partner_id bigint(20) unsigned NOT NULL,
    amount decimal(18,4) NOT NULL DEFAULT 0,
    currency varchar(10) NOT NULL DEFAULT 'USD',
-   paypal_email varchar(190) NOT NULL,
+   paypal_email varchar(190) NOT NULL DEFAULT '',
+   payout_name_enc longtext NULL,
+   payout_card_enc longtext NULL,
+   payment_method varchar(30) NOT NULL DEFAULT 'bank_card',
+   paid_at datetime NULL,
    status varchar(20) NOT NULL DEFAULT 'pending',
    ledger_entry_id bigint(20) unsigned NOT NULL DEFAULT 0,
    admin_note text NULL,
@@ -59,7 +63,8 @@ final class UA_Reels_Trainer_Partners {
    KEY partner_id (partner_id),
    KEY status (status)
   ) $c;");
-  if (!get_option(self::OPTION)) add_option(self::OPTION, array('attribution_days'=>30), '', 'no');
+  if (!get_option(self::OPTION)) add_option(self::OPTION, array('attribution_days'=>30,'payout_minimum'=>20,'terms_version'=>'1.0'), '', 'no');
+  else update_option(self::OPTION,wp_parse_args(get_option(self::OPTION,array()),array('attribution_days'=>30,'payout_minimum'=>20,'terms_version'=>'1.0')),false);
   update_option('uart_partner_db_version', self::DB_VERSION, false);
  }
 
@@ -149,40 +154,33 @@ final class UA_Reels_Trainer_Partners {
  }
 
  public function payment_confirmed($buyer_id, $amount, $currency, $order_id, $plan_key, $provider) {
-  $buyer_id = absint($buyer_id);
-  $partner_id = absint(get_user_meta($buyer_id, '_uart_referrer_id', true));
-  $amount = (float)$amount;
-  $currency = strtoupper(preg_replace('/[^A-Z]/','', (string)$currency));
-  $order_id = sanitize_text_field((string)$order_id);
-  if (!$partner_id || $partner_id === $buyer_id || $amount <= 0 || !$order_id || !$currency) return;
-  $mode = get_user_meta($partner_id, '_uart_partner_reward_mode', true);
-  $wallet = 'discount';
-  $commission = round($amount * self::RATE / 100, 2);
-  if ($commission <= 0) return;
-  $this->add_entry(array(
-   'partner_id'=>$partner_id,'referred_user_id'=>$buyer_id,'order_id'=>$order_id,
-   'wallet'=>$wallet,'entry_type'=>'commission','amount'=>$commission,'currency'=>$currency,
-   'status'=>'available','entry_key'=>'commission:'.$order_id,
-   'description'=>'20% commission: '.$plan_key.' ('.$provider.')'
-  ));
+  $buyer_id=absint($buyer_id);$amount=(float)$amount;
+  $currency=strtoupper(preg_replace('/[^A-Z]/','',(string)$currency));$order_id=sanitize_text_field((string)$order_id);
+  if(!$buyer_id||$amount<=0||!$order_id||!$currency)return;
+  $direct=absint(get_user_meta($buyer_id,'_uart_referrer_id',true));
+  if(!$direct||$direct===$buyer_id)return;
+  $this->create_commission($direct,$buyer_id,$order_id,$amount,$currency,$plan_key,$provider,20,1);
+  $second=absint(get_user_meta($direct,'_uart_referrer_id',true));
+  if($second&&$second!==$buyer_id&&$second!==$direct)$this->create_commission($second,$buyer_id,$order_id,$amount,$currency,$plan_key,$provider,2,2);
  }
-
- public function payment_refunded($order_id, $buyer_id = 0) {
-  global $wpdb;
-  $order_id = sanitize_text_field((string)$order_id);
-  if (!$order_id) return;
-  $t = $this->ledger_table();
-  $entry = $wpdb->get_row($wpdb->prepare("SELECT * FROM $t WHERE entry_key=%s", 'commission:'.$order_id));
-  if (!$entry) return;
-  $reverse_key = 'reversal:'.$order_id;
-  $exists = $wpdb->get_var($wpdb->prepare("SELECT id FROM $t WHERE entry_key=%s", $reverse_key));
-  if ($exists) return;
-  $this->add_entry(array(
-   'partner_id'=>$entry->partner_id,'referred_user_id'=>$entry->referred_user_id,'order_id'=>$order_id,
-   'wallet'=>$entry->wallet,'entry_type'=>'reversal','amount'=>-1*(float)$entry->amount,
-   'currency'=>$entry->currency,'status'=>'available','entry_key'=>$reverse_key,
-   'description'=>'Commission reversal after refund or chargeback'
-  ));
+ private function create_commission($partner_id,$buyer_id,$order_id,$amount,$currency,$plan_key,$provider,$rate,$level){
+  global $wpdb;$t=$this->ledger_table();
+  $legacy=$level===1?$wpdb->get_var($wpdb->prepare("SELECT id FROM $t WHERE entry_key=%s",'commission:'.$order_id)):false;
+  $key='commission:'.$order_id.':level'.$level;
+  if($legacy||$wpdb->get_var($wpdb->prepare("SELECT id FROM $t WHERE entry_key=%s",$key)))return;
+  $mode=get_user_meta($partner_id,'_uart_partner_reward_mode',true);if(!in_array($mode,array('cash','discount'),true))$mode='discount';
+  $wallet=$mode==='cash'?'cash':'discount';$commission=round($amount*$rate/100,2);if($commission<=0)return;
+  $status=$wallet==='cash'?'pending_funds':'available';
+  $this->add_entry(array('partner_id'=>$partner_id,'referred_user_id'=>$buyer_id,'order_id'=>$order_id,'wallet'=>$wallet,'entry_type'=>'commission','amount'=>$commission,'currency'=>$currency,'status'=>$status,'entry_key'=>$key,'description'=>$rate.'% level '.$level.' commission: '.$plan_key.' ('.$provider.')'));
+ }
+ public function payment_refunded($order_id,$buyer_id=0){
+  global $wpdb;$order_id=sanitize_text_field((string)$order_id);if(!$order_id)return;
+  $t=$this->ledger_table();$entries=$wpdb->get_results($wpdb->prepare("SELECT * FROM $t WHERE order_id=%s AND entry_type='commission'",$order_id));
+  foreach((array)$entries as $entry){
+   $key='reversal:'.$order_id.':'.$entry->partner_id;
+   if($wpdb->get_var($wpdb->prepare("SELECT id FROM $t WHERE entry_key=%s",$key)))continue;
+   $this->add_entry(array('partner_id'=>$entry->partner_id,'referred_user_id'=>$entry->referred_user_id,'order_id'=>$order_id,'wallet'=>$entry->wallet,'entry_type'=>'reversal','amount'=>-1*(float)$entry->amount,'currency'=>$entry->currency,'status'=>'available','entry_key'=>$key,'description'=>'Commission reversal after refund or chargeback'));
+  }
  }
 
  public function balance($uid, $wallet = 'cash', $currency = 'USD') {
