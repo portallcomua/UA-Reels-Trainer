@@ -23,11 +23,27 @@ WordPress-плагін для тренування англійської на �
 ## Shortcode
 [ua_reels_trainer]
 
-## Клієнтські підписки
-Доступ учня зберігається окремо від ліцензії плагіна. Для синхронізації UAPM може викликати:
-POST /wp-json/ua-reels-trainer/v1/client-access
+## Оплати учнів (автономно)
 
-Параметри: user_id, status (active, cancelled, expired), expires (Unix timestamp) і lifetime (boolean). Endpoint вимагає авторизацію WordPress адміністратора. Реальний мапінг Freemius webhook → PayBox → цей endpoint потрібно завершити після перевірки фактичного формату webhook у вашому акаунті; redirect після checkout не є підтвердженням платежу.
+Оплати за доступ учнів повністю незалежні від UA Project Manager. Власник кожного сайту налаштовує тарифи та власні платіжні акаунти в адмінці WordPress: **UA Reels Trainer → Оплати учнів**.
+
+- Окремі тарифи місячного та довічного доступу, ціни й валюта задаються в адмінці.
+- Налаштування Freemius: Product ID, Product Secret Key, Plan ID та checkout URL для кожного тарифу.
+- Freemius webhook перевіряється за HMAC SHA-256 заголовком `x-signature`.
+- LiqPay: власні Public/Private keys, підписаний callback та звірка суми/валюти/замовлення.
+- Реєстр учнів, транзакцій та CSV-експорт усіх транзакцій, сумісний з Excel.
+- 30-денний trial можна змінити або вимкнути в налаштуваннях.
+- Секрети та платіжні дані зберігаються в налаштуваннях конкретного WordPress-сайту, а не в репозиторії.
+
+Webhook Freemius:
+`/wp-json/ua-reels-trainer/v1/webhook/freemius`
+
+Callback LiqPay:
+`/wp-json/ua-reels-trainer/v1/webhook/liqpay`
+
+Плагінова ліцензія залишається окремою: вона перевіряється через UAPM service slug `ua-reels-trainer`. Учнівські платежі через UAPM не проходять.
+
+**Примітка:** PayPal та додаткові шлюзи не позначаються як готові в цій версії; їх буде додано окремими адаптерами після перевірки Freemius/LiqPay.
 
 ## Build
 При створенні Git tag формату v1.0.0 GitHub Actions перевіряє PHP, збирає FREE/PRO ZIP-архіви та додає їх до GitHub Release.
