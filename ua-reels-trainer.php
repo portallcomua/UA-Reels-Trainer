@@ -2,7 +2,7 @@
 /**
  * Plugin Name: UA Reels Trainer
  * Description: Природне змішане українсько-англійське читання з озвученням і партнерською програмою.
- * Version: 1.6.0
+ * Version: 1.6.1
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: UAServer
@@ -13,7 +13,7 @@
  * License: GPL-2.0-or-later
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
-define( 'UA_REELS_TRAINER_VERSION', '1.6.0' );
+define( 'UA_REELS_TRAINER_VERSION', '1.6.1' );
 define( 'UA_REELS_TRAINER_FILE', __FILE__ );
 define( 'UA_REELS_TRAINER_DIR', plugin_dir_path( __FILE__ ) );
 define( 'UA_REELS_TRAINER_URL', plugin_dir_url( __FILE__ ) );
@@ -97,7 +97,7 @@ final class UA_Reels_Trainer {
 		$start = (int) get_user_meta( $uid, '_ua_reels_trial_started', true );
 		if ( ! $start ) { $start = time(); update_user_meta( $uid, '_ua_reels_trial_started', $start ); }
 		$billing = get_option( 'uart_client_billing', array() );
-		$trial_days = isset( $billing['trial_days'] ) ? absint( $billing['trial_days'] ) : 30;
+		$trial_days = isset( $billing['trial_days'] ) ? absint( $billing['trial_days'] ) : 5;
 		return $trial_days > 0 && ( time() - $start ) < $trial_days * DAY_IN_SECONDS;
 	}
 	private function client_paid( $uid ) {
@@ -195,7 +195,7 @@ final class UA_Reels_Trainer {
 		$topics = $this->topics(); $stats = get_option( self::STATS, array() ); $starts = 0; $done = 0; $visitors = 0;
 		foreach ( $stats as $d ) { $starts += (int) ( $d['starts'] ?? 0 ); $done += (int) ( $d['completions'] ?? 0 ); $visitors += count( $d['visitors'] ?? array() ); }
 		?>
-		<div class="wrap"><h1>UA Reels Trainer</h1><p><?php esc_html_e( 'Редагуйте готові тематичні набори англійських фраз. Перекладу та особистих словників у плагіні немає.', 'ua-reels-trainer' ); ?></p>
+		<div class="wrap"><h1>UA Reels Trainer <small>v<?php echo esc_html( UA_REELS_TRAINER_VERSION ); ?></small></h1><p><?php esc_html_e( 'Редагуйте готові тематичні набори англійських фраз. Перекладу та особистих словників у плагіні немає.', 'ua-reels-trainer' ); ?></p>
 		<div style="display:flex;gap:14px;flex-wrap:wrap"><div class="card"><h2><?php echo esc_html( $starts ); ?></h2><p><?php esc_html_e( 'Запуски', 'ua-reels-trainer' ); ?></p></div><div class="card"><h2><?php echo esc_html( $done ); ?></h2><p><?php esc_html_e( 'Завершення', 'ua-reels-trainer' ); ?></p></div><div class="card"><h2><?php echo esc_html( $visitors ); ?></h2><p><?php esc_html_e( 'Унікальні відвідувачі (за днями)', 'ua-reels-trainer' ); ?></p></div><div class="card"><h2><?php echo esc_html( count( $topics ) ); ?></h2><p><?php esc_html_e( 'Теми', 'ua-reels-trainer' ); ?></p></div></div>
 		<h2><?php esc_html_e( 'Навчальні набори', 'ua-reels-trainer' ); ?></h2><form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>"><input type="hidden" name="action" value="ua_reels_save_topics"><?php wp_nonce_field( 'ua_reels_save_topics' ); ?>
 		<?php foreach ( $topics as $key => $topic ) : ?><details style="background:#fff;border:1px solid #dcdcde;padding:12px;margin:10px 0"><summary><strong><?php echo esc_html( ( $topic['icon'] ?? '' ) . ' ' . ( $topic['title'] ?? $key ) ); ?></strong></summary><p><label><input type="checkbox" name="topics[<?php echo esc_attr( $key ); ?>][delete]" value="1"> <?php esc_html_e( 'Видалити цю тему', 'ua-reels-trainer' ); ?></label></p>

@@ -15,7 +15,7 @@ jobs:
           find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l
           node --check assets/reader.js
           node --check assets/trainer.js
-          grep -q "Version: 1.6.0" ua-reels-trainer.php
+          grep -q "Version: 1.6.1" ua-reels-trainer.php
           test -f includes/class-assessment.php
           test -f includes/default-stories-en-uk.php
       - name: Build FREE and PRO archives
@@ -30,7 +30,7 @@ jobs:
           unzip -t ../../ua-reels-trainer-pro.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: ua-reels-trainer-1.6.0
+          name: ua-reels-trainer-1.6.1
           path: |
             ua-reels-trainer-free.zip
             ua-reels-trainer-pro.zip

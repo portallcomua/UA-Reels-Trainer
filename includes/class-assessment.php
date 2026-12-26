@@ -19,18 +19,18 @@ final class UA_Reels_Trainer_Assessment {
   add_action('wp_ajax_uart_assess_answer',array($this,'assess_answer'));
  }
  public static function defaults(){return array('enabled'=>0,'provider'=>'openai','endpoint'=>'https://api.openai.com/v1/chat/completions','model'=>'gpt-4.1-mini','api_key'=>'');}
- public function menu(){add_submenu_page('ua-reels-trainer','AI-перевірка та прогрес','AI та прогрес','manage_options','uart-ai-assessment',array($this,'settings_page'));}
+ public function menu(){add_submenu_page('ua-reels-trainer','Налаштування тренажера','Налаштування','manage_options','uart-ai-assessment',array($this,'settings_page'));}
  public function settings_page(){
   if(!current_user_can('manage_options'))return;
   $s=wp_parse_args(get_option(self::OPTION,array()),self::defaults());
-  echo '<div class="wrap"><h1>AI-перевірка знань та прогрес</h1><p>AI оцінює переказ уроку за змістом. API ключ зберігається лише на сервері WordPress і не передається браузеру.</p><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="uart_ai_settings">';
+  echo '<div class="wrap"><h1>Налаштування — AI-перевірка знань та прогрес <small>v'.esc_html(UA_REELS_TRAINER_VERSION).'</small></h1><p>Цей модуль аналізує переказ історії, виставляє оцінку зі 100 балів, показує сильні сторони, пропущені деталі та рекомендації. Прогрес і результати зберігаються окремо для кожного користувача та мовного напряму. API-ключ зберігається тільки у WordPress і ніколи не передається в браузер або ZIP.</p><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="uart_ai_settings">';
   wp_nonce_field('uart_ai_settings');
   echo '<p><label><input type="checkbox" name="enabled" value="1" '.checked(!empty($s['enabled']),true,false).'> Увімкнути AI-перевірку</label></p>';
   echo '<p>Провайдер<br><select name="provider"><option value="openai" '.selected($s['provider'],'openai',false).'>OpenAI</option><option value="openrouter" '.selected($s['provider'],'openrouter',false).'>OpenRouter</option><option value="custom" '.selected($s['provider'],'custom',false).'>Custom OpenAI-compatible</option></select></p>';
   echo '<p>API endpoint<br><input class="large-text" name="endpoint" value="'.esc_attr($s['endpoint']).'"></p><p>Model<br><input class="regular-text" name="model" value="'.esc_attr($s['model']).'"></p>';
   echo '<p>API key<br><input type="password" autocomplete="new-password" class="large-text" name="api_key" value="" placeholder="API key збережено — залиш порожнім, щоб не змінювати"></p>';
-  echo '<p><small>Приклади endpoint: OpenAI https://api.openai.com/v1/chat/completions; OpenRouter https://openrouter.ai/api/v1/chat/completions. Ключ не додається до GitHub або ZIP.</small></p>';
-  submit_button('Зберегти налаштування AI');echo '</form><h2>Зберігання</h2><p>Прогрес і результати перевірок зберігаються окремо для кожного користувача та напрямку. Аудіозапис не надсилається і не зберігається.</p></div>';
+  echo '<div class="notice notice-info inline"><p><strong>Де отримати API-ключ:</strong><br>OpenAI: <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">створити API key</a> у своєму акаунті OpenAI.<br>OpenRouter: <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer">створити ключ OpenRouter</a>. Після створення скопіюй ключ і встав у поле API key вище.<br><br><strong>Рекомендовані налаштування:</strong> OpenAI → endpoint <code>https://api.openai.com/v1/chat/completions</code> → модель <code>gpt-4.1-mini</code>; або OpenRouter → endpoint <code>https://openrouter.ai/api/v1/chat/completions</code> → обрана сумісна модель. Використання API може бути платним і тарифікується провайдером окремо.</p></div><p><small>API key не додається до GitHub або ZIP. Якщо ключ уже збережений, залиш поле порожнім, щоб не змінювати його.</small></p>';
+  submit_button('Зберегти налаштування');echo '</form><h2>Як це працює</h2><ol><li>Учень відкриває історію та читає або слухає її.</li><li>Переказує зміст текстом або диктує відповідь.</li><li>AI оцінює розуміння за шкалою 0–100 і пояснює, що вдалося, що пропущено та що варто повторити.</li><li>Результат додається до особистої історії прогресу окремо для кожного напряму.</li></ol><p>Для диктування браузер використовує Web Speech API, якщо пристрій його підтримує. Аудіозапис не надсилається й не зберігається.</p></div>';
  }
  public function save_settings(){
   if(!current_user_can('manage_options'))wp_die('Forbidden',403);check_admin_referer('uart_ai_settings');
@@ -120,13 +120,13 @@ final class UA_Reels_Trainer_Assessment {
  }
  public function pwa_manifest_link(){
   if(!$this->has_trainer_shortcode())return;
-  echo '<link rel="manifest" href="'.esc_url(add_query_arg('uart_manifest','1',home_url('/'))).'">'."\\n";
-  echo '<meta name="theme-color" content="#101827">'."\\n";
+  echo '<link rel="manifest" href="'.esc_url(add_query_arg('uart_manifest','1',home_url('/'))).'">'."\n";
+  echo '<meta name="theme-color" content="#101827">'."\n";
  }
  public function pwa_install_ui(){
   if(!$this->has_trainer_shortcode())return;
   echo '<div class="uart-pwa-install" hidden><button type="button" class="uart-pwa-install-button">Встановити застосунок</button><span class="uart-pwa-ios-help" hidden>На iPhone: натисни «Поділитися» → «На початковий екран».</span></div>';
-  echo '<script>(function(){if("serviceWorker" in navigator){navigator.serviceWorker.register("'.esc_js(add_query_arg('uart_pwa_sw','1',home_url('/'))). '",{scope:"'.esc_js(home_url('/')).'"}).catch(function(){});}var box=document.querySelector(".uart-pwa-install"),btn=box&&box.querySelector("button"),ios=box&&box.querySelector(".uart-pwa-ios-help"),promptEvent=null;if(!box)return;window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();promptEvent=e;box.hidden=false;});if(/iphone|ipad|ipod/i.test(navigator.userAgent)&&!window.navigator.standalone){box.hidden=false;ios.hidden=false;btn.hidden=true;}if(btn)btn.addEventListener("click",function(){if(!promptEvent)return;promptEvent.prompt();promptEvent.userChoice.finally(function(){promptEvent=null;box.hidden=true;});});window.addEventListener("appinstalled",function(){box.hidden=true;});})();</script>';
+  echo '<script>(function(){if("serviceWorker" in navigator){navigator.serviceWorker.register("'.esc_js(add_query_arg('uart_pwa_sw','1',home_url('/'))). '",{scope:"'.esc_js(home_url('/')).'"}).catch(function(){});}var box=document.querySelector(".uart-pwa-install"),btn=box&&box.querySelector("button"),ios=box&&box.querySelector(".uart-pwa-ios-help"),promptEvent=null;if(!box)return;if((window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches)||window.navigator.standalone){box.hidden=true;return;}window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();promptEvent=e;box.hidden=false;});if(/iphone|ipad|ipod/i.test(navigator.userAgent)&&!window.navigator.standalone){box.hidden=false;ios.hidden=false;btn.hidden=true;}if(btn)btn.addEventListener("click",function(){if(!promptEvent)return;promptEvent.prompt();promptEvent.userChoice.finally(function(){promptEvent=null;box.hidden=true;});});window.addEventListener("appinstalled",function(){box.hidden=true;});})();</script>';
  }
 
 }

@@ -109,15 +109,33 @@ final class UA_Reels_Trainer_Reader {
   $stories=$this->stories($direction);
   if(!is_user_logged_in()){
    wp_enqueue_style('uart-reader',UA_REELS_TRAINER_URL.'assets/reader.css',array(),UA_REELS_TRAINER_VERSION);
-   $direction_nav='<nav class="uart-direction-nav" aria-label="Learning direction"><a class="'.($direction==='uk-en'?'is-active':'').'" href="'.esc_url(add_query_arg('uart_direction','uk-en',remove_query_arg('uart_scene'))).'">🇺🇦 → 🇬🇧</a><a class="'.($direction==='en-uk'?'is-active':'').'" href="'.esc_url(add_query_arg('uart_direction','en-uk',remove_query_arg('uart_scene'))).'">🇬🇧 → 🇺🇦</a></nav>';
-   $guest='<div class="uart-reader-app uart-guest-app"><header class="uart-reader-head"><span class="uart-reader-kicker">UA REELS TRAINER</span><h2>'.($en?'Read. Listen. Remember.':'Читай. Слухай. Запам’ятовуй.').'</h2><p>'.($direction==='uk-en'?($en?'Ukrainian-led mixed stories with English vocabulary.':'Історії з українською основою та English словами.') : ($en?'English-led mixed stories with Ukrainian vocabulary.':'Історії з англійською основою та українськими словами.')).'</p></header>'.$direction_nav.'<div class="uart-story-list">';
+   wp_enqueue_script('uart-reader',UA_REELS_TRAINER_URL.'assets/reader.js',array(),UA_REELS_TRAINER_VERSION,true);
+   $public=array();
    foreach($stories as $key=>$story){
-    $return=add_query_arg(array('uart_scene'=>sanitize_key($key),'uart_direction'=>$direction),get_permalink());
-    $login=wp_login_url($return);
-    $register=add_query_arg('redirect_to',$return,wp_registration_url());
-    $guest.='<article class="uart-story-card uart-theme-'.esc_attr(sanitize_key($story['theme']??'city')).'" style="padding:16px;display:flex;flex-direction:column;justify-content:flex-end"><strong>'.esc_html($story['title']??$key).'</strong><small>'.esc_html($story['description']??'').'</small><span class="uart-card-open">'.($en?'Choose this story':'Обрати цю історію').'</span><span style="display:flex;gap:8px;flex-wrap:wrap"><a class="uart-button" href="'.esc_url($login).'">'.($en?'Log in':'Увійти').'</a><a class="uart-button uart-button-light" href="'.esc_url($register).'">'.($en?'Register':'Реєстрація').'</a></span></article>';
+    $text=sanitize_textarea_field($story['text']??'');if($text==='')continue;
+    $public[$key]=array('title'=>sanitize_text_field($story['title']??$key),'theme'=>sanitize_key($story['theme']??'city'),'description'=>sanitize_text_field($story['description']??''),'text'=>$text);
    }
-   return $guest.'</div></div>';
+   wp_localize_script('uart-reader','UARtReader',array(
+    'scenes'=>$public,'direction'=>$direction,'startScene'=>sanitize_key(wp_unslash($_GET['uart_scene']??'')),'guest'=>true,
+    'registerUrl'=>wp_registration_url(),'loginUrl'=>wp_login_url(),
+    'assessment'=>array('ajaxUrl'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('uart_assessment'))
+   ));
+   ob_start(); ?>
+   <div class="uart-reader-app uart-guest-app" data-ua-reels-reader data-guest="1" style="--uart-reader-font-size:<?php echo absint(get_option('uart_reader_font_size',30)); ?>px">
+    <header class="uart-reader-head"><span class="uart-reader-kicker">UA REELS TRAINER <small class="uart-version">v<?php echo esc_html(UA_REELS_TRAINER_VERSION); ?></small></span><h2><?php echo $en?'Read. Listen. Remember.':'Читай. Слухай. Запам’ятовуй.'; ?></h2><p><?php echo $direction==='uk-en'?($en?'Ukrainian-led mixed stories with English vocabulary.':'Історії з українською основою та English словами.') : ($en?'English-led mixed stories with Ukrainian vocabulary.':'Історії з англійською основою та українськими словами.'); ?></p></header>
+    <nav class="uart-direction-nav" aria-label="Learning direction"><a class="<?php echo $direction==='uk-en'?'is-active':''; ?>" href="<?php echo esc_url(add_query_arg('uart_direction','uk-en',remove_query_arg('uart_scene'))); ?>">🇺🇦 → 🇬🇧</a><a class="<?php echo $direction==='en-uk'?'is-active':''; ?>" href="<?php echo esc_url(add_query_arg('uart_direction','en-uk',remove_query_arg('uart_scene'))); ?>">🇬🇧 → 🇺🇦</a></nav>
+    <div class="uart-story-list">
+    <?php foreach($public as $key=>$story): ?><button type="button" class="uart-story-card uart-theme-<?php echo esc_attr($story['theme']); ?>" data-scene="<?php echo esc_attr($key); ?>"><span class="uart-card-shade"></span><span class="uart-card-copy"><strong><?php echo esc_html($story['title']); ?></strong><small><?php echo esc_html($story['description']); ?></small><span class="uart-card-open"><?php echo $en?'Open story':'Відкрити історію'; ?> ↗</span></span></button><?php endforeach; ?>
+    </div>
+    <section class="uart-reader" hidden>
+     <div class="uart-reader-toolbar"><button type="button" class="uart-reader-back"><?php echo $en?'← All stories':'← Усі історії'; ?></button><span class="uart-reader-kicker">MIXED LANGUAGE STORY</span></div>
+     <article class="uart-scene"><div class="uart-scene-overlay"></div><div class="uart-scene-content"><h3 class="uart-reader-title"></h3><p class="uart-scene-description"></p><div class="uart-mixed-text" aria-live="polite"></div></div><div class="uart-reader-actions"><button type="button" class="uart-listen"><?php echo $en?'▶ Listen':'▶ Прослухати'; ?></button><button type="button" class="uart-stop"><?php echo $en?'■ Stop':'■ Зупинити'; ?></button><button type="button" class="uart-assessment-gate"><?php echo $en?'Check understanding':'Перевірити знання'; ?></button></div></article>
+    </section>
+    <p class="uart-reader-footnote"><?php echo $en?'Tap an underlined word to hear it separately.':'Натисни на підкреслене слово, щоб прослухати його окремо.'; ?></p>
+    <div class="uart-auth-gate" hidden role="dialog" aria-modal="true" aria-labelledby="uart-auth-title"><div class="uart-auth-gate-card"><button type="button" class="uart-auth-close" aria-label="Close">×</button><h3 id="uart-auth-title"><?php echo $en?'Create your free account':'Зареєструйся, щоб почати навчання'; ?></h3><p><?php echo $en?'Register to listen, practise and track your progress. Your 5-day free trial starts after email confirmation.':'Створи акаунт, щоб слухати, практикуватися та зберігати прогрес. Безкоштовний 5-денний trial почнеться після підтвердження email.'; ?></p><a class="uart-button uart-auth-register" href="<?php echo esc_url(wp_registration_url()); ?>"><?php echo $en?'Create account':'Зареєструватися'; ?></a><a class="uart-button uart-button-light uart-auth-login" href="<?php echo esc_url(wp_login_url()); ?>"><?php echo $en?'Log in':'Увійти'; ?></a></div></div>
+   </div>
+   <?php return ob_get_clean();
+  }
   }
   $uid=get_current_user_id();
   if(get_user_meta($uid,'_uart_email_verified',true)==='0')return '<div class="uart-reader-locked"><h2>'.($en?'Confirm your email':'Підтверди email').'</h2><p>'.($en?'We sent you a confirmation link. Check your inbox and spam folder, then refresh this page.':'Ми надіслали лист із посиланням для підтвердження адреси. Перевір пошту та папку «Спам», а потім онови сторінку.').'</p></div>';
@@ -138,11 +156,11 @@ final class UA_Reels_Trainer_Reader {
   <div class="uart-reader-locked">
    <h2><?php echo $en?'Your learning access has ended':'Доступ до навчання завершився'; ?></h2>
    <p><?php echo $en?'Choose an access package to continue. Your account and learning progress are kept.':'Щоб продовжити навчання, обери пакет доступу. Акаунт і твій навчальний прогрес зберігаються.'; ?></p>
-   <?php echo class_exists('UA_Reels_Trainer_Client_Billing')?UA_Reels_Trainer_Client_Billing::instance()->render_plans():''; ?>
+   <details class="uart-account-accordion uart-plan-offer"><summary><?php echo $en?'Access plans':'Пакети доступу'; ?></summary><div class="uart-accordion-content"><?php echo class_exists('UA_Reels_Trainer_Client_Billing')?UA_Reels_Trainer_Client_Billing::instance()->render_plans():''; ?></div></details>
   </div>
   <?php else: ?>
   <div class="uart-reader-app" data-ua-reels-reader style="--uart-reader-font-size:<?php echo absint(get_option('uart_reader_font_size',30)); ?>px">
-   <header class="uart-reader-head"><span class="uart-reader-kicker">UA REELS TRAINER</span><h2><?php echo $en?'Read. Listen. Remember.':'Читай. Слухай. Запам’ятовуй.'; ?></h2><p><?php echo $direction==='uk-en'?($en?'Ukrainian-led mixed stories with English vocabulary.':'Історії з українською основою та English словами.') : ($en?'English-led mixed stories with Ukrainian vocabulary.':'Історії з англійською основою та українськими словами.'); ?></p></header>
+   <header class="uart-reader-head"><span class="uart-reader-kicker">UA REELS TRAINER <small class="uart-version">v<?php echo esc_html(UA_REELS_TRAINER_VERSION); ?></small></span><h2><?php echo $en?'Read. Listen. Remember.':'Читай. Слухай. Запам’ятовуй.'; ?></h2><p><?php echo $direction==='uk-en'?($en?'Ukrainian-led mixed stories with English vocabulary.':'Історії з українською основою та English словами.') : ($en?'English-led mixed stories with Ukrainian vocabulary.':'Історії з англійською основою та українськими словами.'); ?></p></header>
    <nav class="uart-direction-nav" aria-label="Learning direction"><a class="<?php echo $direction==='uk-en'?'is-active':''; ?>" href="<?php echo esc_url(add_query_arg('uart_direction','uk-en',remove_query_arg('uart_scene'))); ?>">🇺🇦 → 🇬🇧</a><a class="<?php echo $direction==='en-uk'?'is-active':''; ?>" href="<?php echo esc_url(add_query_arg('uart_direction','en-uk',remove_query_arg('uart_scene'))); ?>">🇬🇧 → 🇺🇦</a></nav>
    <p class="uart-progress" data-completed="<?php echo absint(UA_Reels_Trainer_Assessment::instance()->frontend_data($uid,$direction)['completed']); ?>"><?php echo $en?'Completed stories: ':'Пройдено історій: '; ?><strong><?php echo absint(UA_Reels_Trainer_Assessment::instance()->frontend_data($uid,$direction)['completed']); ?>/10</strong></p>
    <div class="uart-story-list">
@@ -163,9 +181,9 @@ final class UA_Reels_Trainer_Reader {
    <p class="uart-reader-footnote"><?php echo $en?'Tap an underlined English word to hear it separately. Voice quality depends on voices available on your device.':'Натисни на підкреслене англійське слово, щоб прослухати його окремо. Якість голосу залежить від голосів, доступних на пристрої.'; ?></p>
    <?php if($trial_expiry && !$this->paid_access(get_current_user_id())): ?><p class="uart-trial-note"><?php echo $en?'Trial access active until ':'Пробний доступ активний до '; ?><?php echo esc_html(wp_date('d.m.Y',$trial_expiry)); ?>.</p><?php endif; ?>
   </div>
-  <section class="uart-plan-offer"><h3><?php echo $en?'Access plans':'Пакети доступу'; ?></h3><p><?php echo $en?'You can buy a package during the trial or while your current access is active.':'Можна придбати пакет під час trial або активного доступу.'; ?></p><?php echo class_exists('UA_Reels_Trainer_Client_Billing')?UA_Reels_Trainer_Client_Billing::instance()->render_plans():''; ?></section>
+  <details class="uart-account-accordion uart-plan-offer"><summary><?php echo $en?'Access plans':'Пакети доступу'; ?></summary><div class="uart-accordion-content"><p><?php echo $en?'Choose a one-time access package. Your current progress will be kept.':'Обери одноразовий пакет доступу. Твій прогрес збережеться.'; ?></p><?php echo class_exists('UA_Reels_Trainer_Client_Billing')?UA_Reels_Trainer_Client_Billing::instance()->render_plans():''; ?></div></details>
   <?php endif; ?>
-  <?php echo class_exists('UA_Reels_Trainer_Partners') ? UA_Reels_Trainer_Partners::instance()->dashboard_html() : ''; ?>
+  <?php if(class_exists('UA_Reels_Trainer_Partners')): ?><details class="uart-account-accordion uart-partner-accordion"><summary><?php echo $en?'Partner programme':'Партнерська програма'; ?></summary><div class="uart-accordion-content"><?php echo UA_Reels_Trainer_Partners::instance()->dashboard_html(); ?></div></details><?php endif; ?>
   <?php return ob_get_clean();
  }
  public function admin_menu(){add_submenu_page('ua-reels-trainer','Змішані історії','Історії (10 сцен)','manage_options','uart-reading-library',array($this,'admin_page'));}

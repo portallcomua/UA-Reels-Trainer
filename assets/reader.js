@@ -25,11 +25,11 @@ function init(root){
  const scene=reader.querySelector('.uart-scene'),title=root.querySelector('.uart-reader-title'),description=root.querySelector('.uart-scene-description');
  const textBox=root.querySelector('.uart-mixed-text'),back=root.querySelector('.uart-reader-back');
  const listen=root.querySelector('.uart-listen'),stop=root.querySelector('.uart-stop');
- let current=null,queue=[],queueIndex=0,state='idle',activeUtterance=null,activeItem=null,activeChar=0,resumeItem=null,wordUtterance=false;
+ let current=null,currentKey='',queue=[],queueIndex=0,state='idle',activeUtterance=null,activeItem=null,activeChar=0,resumeItem=null,wordUtterance=false;
  const synth=window.speechSynthesis;
  const progress=d.assessment||{};
  function postData(action,values){const body=new URLSearchParams(Object.assign({action,nonce:progress.nonce||''},values));return fetch(progress.ajaxUrl||'',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body.toString()}).then(r=>r.json());}
- function saveProgress(event){if(!current)return;postData('uart_save_progress',{direction:d.direction,scene:Object.keys(d.scenes).find(k=>d.scenes[k]===current)||'',event}).then(r=>{if(r&&r.success&&r.data&&r.data.progress){const done=Object.values(r.data.progress).filter(x=>x.completed_at).length;const el=root.querySelector('.uart-progress strong');if(el)el.textContent=done+'/10';}}).catch(()=>{});}
+ function saveProgress(event){if(!current||d.guest)return;postData('uart_save_progress',{direction:d.direction,scene:Object.keys(d.scenes).find(k=>d.scenes[k]===current)||'',event}).then(r=>{if(r&&r.success&&r.data&&r.data.progress){const done=Object.values(r.data.progress).filter(x=>x.completed_at).length;const el=root.querySelector('.uart-progress strong');if(el)el.textContent=done+'/10';}}).catch(()=>{});}
  function setButton(){listen.textContent=state==='playing'?L.pause:(state==='paused'?L.resume:L.play);}
  function clearActive(){textBox.querySelectorAll('.uart-speaking').forEach(x=>x.classList.remove('uart-speaking'));}
  function halt(){if(synth)synth.cancel();queue=[];queueIndex=0;state='idle';activeUtterance=null;activeItem=null;activeChar=0;resumeItem=null;wordUtterance=false;clearActive();setButton();}
@@ -107,12 +107,21 @@ function init(root){
   if(locked&&locked.querySelector('h2')&&locked.querySelector('h2').textContent.includes('Підтверди')){locked.querySelector('h2').textContent=L.confirm;locked.querySelector('p').textContent=L.confirmText;}
   else if(locked&&locked.querySelector('h2')){locked.querySelector('h2').textContent=L.expired;locked.querySelector('p').textContent=L.expiredText;}
  }
+ function showAuthGate(){
+  const gate=root.querySelector('.uart-auth-gate');if(!gate)return;
+  const returnUrl=new URL(window.location.href);returnUrl.searchParams.set('uart_scene',currentKey);returnUrl.searchParams.set('uart_direction',d.direction);
+  const register=new URL(d.registerUrl,window.location.origin);register.searchParams.set('redirect_to',returnUrl.toString());
+  const login=new URL(d.loginUrl,window.location.origin);login.searchParams.set('redirect_to',returnUrl.toString());
+  gate.querySelector('.uart-auth-register').href=register.toString();gate.querySelector('.uart-auth-login').href=login.toString();gate.hidden=false;
+ }
  localize();
+ const authGate=root.querySelector('.uart-auth-gate');if(authGate){authGate.addEventListener('click',e=>{if(e.target===authGate||e.target.closest('.uart-auth-close'))authGate.hidden=true;});}
+ const assessGate=root.querySelector('.uart-assessment-gate');if(assessGate)assessGate.addEventListener('click',()=>{if(d.guest)showAuthGate();});
  list.addEventListener('click',e=>{
   const word=e.target.closest('.uart-english-word');
   if(word){e.preventDefault();e.stopPropagation();speakWord(word);return;}
   const card=e.target.closest('[data-scene]');if(!card)return;
-  current=d.scenes[card.dataset.scene];if(!current)return;
+  current=d.scenes[card.dataset.scene];if(!current)return;currentKey=card.dataset.scene;
   saveProgress('opened');
   title.textContent=current.title;description.textContent=current.description;textBox.textContent='';
   const re=/[A-Za-z]+(?:['’][A-Za-z]+)*(?:-[A-Za-z]+)*|[А-Яа-яЁёІіЇїЄєҐґ0-9]+|[^A-Za-zА-Яа-яЁёІіЇїЄєҐґ0-9]+/g;
@@ -121,18 +130,19 @@ function init(root){
    if((d.direction==='en-uk'?/[А-Яа-яЁёІіЇїЄєҐґ]/:/[A-Za-z]/).test(m[0])){span.className='uart-english-word';span.tabIndex=0;span.setAttribute('role','button');span.title=lang==='en'?'Tap to hear this word':'Натисни, щоб прослухати слово';}
    textBox.appendChild(span);
   }
-  scene.className='uart-scene uart-theme-'+current.theme;list.hidden=true;reader.hidden=false;halt();
+  scene.className='uart-scene uart-theme-'+current.theme;list.hidden=true;reader.hidden=false;root.classList.add('uart-reading-active');document.body.classList.add('uart-reader-open');halt();
  });
  textBox.addEventListener('click',e=>{const word=e.target.closest('.uart-english-word');if(word)speakWord(word);});
  textBox.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList.contains('uart-english-word')){e.preventDefault();speakWord(e.target);}});
  listen.addEventListener('click',()=>{
+  if(d.guest){showAuthGate();return;}
   if(state==='paused'){state='playing';setButton();speakNext();return;}
   if(state==='playing'){if(activeItem){const remaining=activeItem.text.slice(activeChar);if(remaining.trim())resumeItem={lang:activeItem.lang,text:remaining,start:activeItem.start+activeChar,end:activeItem.end};}if(synth)synth.cancel();activeUtterance=null;activeItem=null;state='paused';clearActive();setButton();return;}
   if(wordUtterance){synth.cancel();wordUtterance=false;}
   play();
  });
- stop.addEventListener('click',halt);
- back.addEventListener('click',()=>{halt();reader.hidden=true;list.hidden=false;});
+ stop.addEventListener('click',()=>{if(d.guest){showAuthGate();return;}halt();});
+ back.addEventListener('click',()=>{halt();reader.hidden=true;list.hidden=false;root.classList.remove('uart-reading-active');document.body.classList.remove('uart-reader-open');});
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='playing'){synth.pause();state='paused';setButton();}});
  if(synth)synth.onvoiceschanged=()=>{chooseVoice('uk-UA');chooseVoice('en-US');};
  const assessmentBox=root.querySelector('.uart-assessment');
