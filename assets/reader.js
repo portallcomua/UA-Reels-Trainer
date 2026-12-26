@@ -11,8 +11,14 @@ function init(root){
  function halt(){if(window.speechSynthesis)window.speechSynthesis.cancel();queue=[];queueIndex=0;paused=false;listen.textContent='▶ '+d.labels.play;}
  function languageOf(part){return /[A-Za-z]/.test(part)?'en-US':'uk-UA';}
  function splitRuns(text){
-  const matches=text.match(/[A-Za-z]+(?:['’][A-Za-z]+)*(?:-[A-Za-z]+)*|[^A-Za-z]+/g)||[];
-  const runs=[];matches.forEach(part=>{const lang=languageOf(part);const last=runs[runs.length-1];if(last&&last.lang===lang)last.text+=part;else runs.push({lang,text:part});});return runs;
+  const matches=text.match(/[A-Za-z]+(?:['’][A-Za-z]+)*(?:-[A-Za-z]+)*|[А-Яа-яЁёІіЇїЄєҐґ0-9]+|[^A-Za-zА-Яа-яЁёІіЇїЄєҐґ0-9]+/g)||[];
+  const runs=[];
+  matches.forEach(part=>{
+   if(!/[A-Za-zА-Яа-яЁёІіЇїЄєҐґ]/.test(part)){if(runs.length)runs[runs.length-1].text+=part;else runs.push({lang:'uk-UA',text:part});return;}
+   const lang=/[A-Za-z]/.test(part)?'en-US':'uk-UA',last=runs[runs.length-1];
+   if(last&&last.lang===lang)last.text+=part;else runs.push({lang,text:part});
+  });
+  return runs;
  }
  function speakNext(){
   if(queueIndex>=queue.length){listen.textContent='▶ '+d.labels.play;return;}
