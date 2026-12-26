@@ -281,6 +281,7 @@ final class UA_Reels_Trainer_Partners {
   $ref_users = get_users(array('meta_key'=>'_uart_referrer_id','meta_value'=>$uid,'number'=>50,'orderby'=>'registered','order'=>'DESC'));
   global $wpdb; $t=$this->ledger_table();
   $entries=$wpdb->get_results($wpdb->prepare("SELECT * FROM $t WHERE partner_id=%d ORDER BY id DESC LIMIT 8",$uid));
+  $payout_history=$wpdb->get_results($wpdb->prepare("SELECT id,amount,currency,status,created_at,paid_at,admin_note FROM ".$this->payouts_table()." WHERE partner_id=%d ORDER BY id DESC LIMIT 20",$uid));
   ob_start(); ?>
   <section class="uart-partner-panel" style="margin:28px 0;padding:20px;border:1px solid #d9e2ec;border-radius:16px;background:#fff;color:#172033">
    <h3 style="margin-top:0"><?php echo $en?'Partner programme':'Партнерська програма'; ?></h3>
@@ -297,12 +298,15 @@ final class UA_Reels_Trainer_Partners {
     <div style="padding:12px 16px;background:#f3f6fa;border-radius:10px"><small><?php echo $en?'Invited':'Запрошено'; ?></small><div style="font-size:22px;font-weight:700"><?php echo esc_html($referrals); ?></div></div>
      
     <div style="padding:12px 16px;background:#f3f6fa;border-radius:10px"><small><?php echo $en?'Discount balance':'Баланс знижок'; ?></small><div style="font-size:22px;font-weight:700"><?php echo esc_html(number_format($discount,2).' USD'); ?></div></div>
+    <div style="padding:12px 16px;background:#f3f6fa;border-radius:10px"><small><?php echo $en?'Cash available after seller funds receipt':'Грошовий баланс (після надходження коштів)'; ?></small><div style="font-size:22px;font-weight:700"><?php echo esc_html(number_format($cash,2).' USD'); ?></div></div>
    </div>
    <h4><?php echo $en?'My referrals':'Мої реферали'; ?></h4>
    <?php if ($ref_users) : ?><table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left"><?php echo $en?'User':'Користувач'; ?></th><th style="text-align:left"><?php echo $en?'Registered':'Реєстрація'; ?></th><th style="text-align:left"><?php echo $en?'Status':'Статус'; ?></th></tr></thead><tbody>
    <?php foreach($ref_users as $ru) : $ra=get_user_meta($ru->ID,'_ua_reels_client_access',true);$active=is_array($ra)&&($ra['status']??'')==='active'&&(!empty($ra['lifetime'])||(int)($ra['expires']??0)>time()); ?>
    <tr><td><?php echo esc_html($ru->display_name); ?></td><td><?php echo esc_html(mysql2date('Y-m-d',$ru->user_registered)); ?></td><td><?php echo $active?($en?'Paid':'Оплатив'):($en?'Not paid yet':'Ще не оплатив'); ?></td></tr>
    <?php endforeach; ?></tbody></table><?php else : ?><p><?php echo $en?'No referrals yet.':'Поки що запрошених користувачів немає.'; ?></p><?php endif; ?>
+   <h4><?php echo $en?'Payout history':'Історія виплат'; ?></h4>
+   <?php if($payout_history): ?><table style="width:100%;border-collapse:collapse"><thead><tr><th><?php echo $en?'Amount':'Сума'; ?></th><th><?php echo $en?'Status':'Статус'; ?></th><th><?php echo $en?'Requested':'Подано'; ?></th><th><?php echo $en?'Paid':'Виплачено'; ?></th></tr></thead><tbody><?php foreach($payout_history as $pr): ?><tr><td><?php echo esc_html(number_format((float)$pr->amount,2).' '.$pr->currency); ?></td><td><?php echo esc_html($pr->status); ?></td><td><?php echo esc_html(mysql2date('Y-m-d',$pr->created_at)); ?></td><td><?php echo $pr->paid_at?esc_html(mysql2date('Y-m-d',$pr->paid_at)):'—'; ?></td></tr><?php endforeach; ?></tbody></table><?php else: ?><p><?php echo $en?'No payout requests yet.':'Заявок на виплату ще немає.'; ?></p><?php endif; ?>
    <h4><?php echo $en?'Recent activity':'Останні операції'; ?></h4>
    <?php if ($entries) : ?><table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left"><?php echo $en?'Activity':'Операція'; ?></th><th style="text-align:right"><?php echo $en?'Amount':'Сума'; ?></th><th style="text-align:left"><?php echo $en?'Status':'Статус'; ?></th><th style="text-align:left"><?php echo $en?'Date':'Дата'; ?></th></tr></thead><tbody>
    <?php foreach($entries as $e) : ?><tr><td><?php echo esc_html($e->description ?: $e->entry_type); ?></td><td style="text-align:right"><?php echo esc_html(number_format((float)$e->amount,2).' '.$e->currency); ?></td><td><?php echo esc_html($e->status); ?></td><td><?php echo esc_html(mysql2date('Y-m-d',$e->created_at)); ?></td></tr><?php endforeach; ?>
@@ -393,7 +397,7 @@ final class UA_Reels_Trainer_Partners {
   global $wpdb; $pt=$this->payouts_table(); $lt=$this->ledger_table();
   $r=$wpdb->get_row($wpdb->prepare("SELECT * FROM $pt WHERE id=%d",$id));
   if (!$r || $r->status!=='pending') wp_die('Payout request is no longer pending',409);
-  $wpdb->update($pt,array('status'=>$decision,'updated_at'=>gmdate('Y-m-d H:i:s')),array('id'=>$id));
+  $wpdb->update($pt,array('status'=>$decision,'paid_at'=>$decision==='paid'?gmdate('Y-m-d H:i:s'):null,'updated_at'=>gmdate('Y-m-d H:i:s')),array('id'=>$id));
   $wpdb->update($lt,array('status'=>$decision==='paid'?'paid':'cancelled','updated_at'=>gmdate('Y-m-d H:i:s')),array('id'=>(int)$r->ledger_entry_id));
   wp_safe_redirect(admin_url('admin.php?page=uart-partners')); exit;
  }
