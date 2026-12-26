@@ -208,7 +208,7 @@ final class UA_Reels_Trainer_Client_Billing {
   $map[$coupon_id]=array('order_id'=>$order,'user_id'=>$uid,'plan_key'=>$key,'discount'=>(float)$discount,'created'=>time());
   update_option('uart_freemius_coupon_map',$map,false);
   $checkout=add_query_arg(array('email'=>wp_get_current_user()->user_email,'coupon'=>$code,'hide_coupon'=>'true'),$plan['checkout_url']);
-  wp_safe_redirect($checkout);exit;
+  wp_redirect($checkout);exit;
  }
  public function routes(){
   register_rest_route('ua-reels-trainer/v1','/webhook/freemius',array('methods'=>'POST','callback'=>array($this,'freemius'),'permission_callback'=>'__return_true'));
