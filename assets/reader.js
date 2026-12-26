@@ -138,6 +138,8 @@ function init(root){
  const assessmentBox=root.querySelector('.uart-assessment');
  if(assessmentBox){
   const answer=assessmentBox.querySelector('.uart-assessment-answer'),submit=assessmentBox.querySelector('.uart-assessment-submit'),mic=assessmentBox.querySelector('.uart-assessment-mic'),status=assessmentBox.querySelector('.uart-assessment-status'),result=assessmentBox.querySelector('.uart-assessment-result');
+  const mark=assessmentBox.querySelector('.uart-mark-complete');
+  if(mark)mark.addEventListener('click',()=>{saveProgress('completed');status.textContent=lang==='en'?'Lesson marked complete.':'Урок позначено пройденим.';});
   submit.addEventListener('click',()=>{
    if(!current||answer.value.trim().length<20){status.textContent=lang==='en'?'Please write or dictate a fuller retelling.':'Напиши або надиктуй повніший переказ (щонайменше кілька речень).';return;}
    submit.disabled=true;status.textContent=lang==='en'?'AI is reviewing the meaning of your retelling…':'AI перевіряє, чи збережено зміст історії…';result.hidden=true;
@@ -148,7 +150,7 @@ function init(root){
     [['strengths',lang==='en'?'What you understood':'Що вдалося'],['omissions',lang==='en'?'What was missing':'Що пропущено'],['recommendations',lang==='en'?'What to practise':'Що повторити']].forEach(([key,label])=>{
      const h=document.createElement('h4');h.textContent=label;result.appendChild(h);const ul=document.createElement('ul');(r[key]||[]).forEach(item=>{const li=document.createElement('li');li.textContent=item;ul.appendChild(li);});if(!ul.children.length){const li=document.createElement('li');li.textContent='—';ul.appendChild(li);}result.appendChild(ul);
     });
-    status.textContent=lang==='en'?'Assessment saved to your learning history.':'Результат збережено в історії навчання.';result.hidden=false;
+    saveProgress('completed');status.textContent=lang==='en'?'Assessment saved to your learning history.':'Результат збережено в історії навчання.';result.hidden=false;
    }).catch(err=>{status.textContent=err.message;}).finally(()=>{submit.disabled=false;});
   });
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
