@@ -63,7 +63,7 @@ final class UA_Reels_Trainer_Partners {
    KEY partner_id (partner_id),
    KEY status (status)
   ) $c;");
-  if (!get_option(self::OPTION)) add_option(self::OPTION, array('attribution_days'=>30,'payout_minimum'=>20,'terms_version'=>'1.0','payout_schedule_note'=>'Виплата після фактичного отримання коштів від Freemius.','payout_earliest_date'=>''), '', 'no');
+  if (!get_option(self::OPTION)) add_option(self::OPTION, array('attribution_days'=>30,'payout_minimum'=>100,'terms_version'=>'1.0','payout_schedule_note'=>'Виплата після фактичного отримання коштів від Freemius.','payout_earliest_date'=>''), '', 'no');
   else update_option(self::OPTION,wp_parse_args(get_option(self::OPTION,array()),array('attribution_days'=>30,'payout_minimum'=>20,'terms_version'=>'1.0','payout_schedule_note'=>'Виплата після фактичного отримання коштів від Freemius.','payout_earliest_date'=>'')),false);
   update_option('uart_partner_db_version', self::DB_VERSION, false);
  }
@@ -104,7 +104,7 @@ final class UA_Reels_Trainer_Partners {
  private function settings(){return wp_parse_args(get_option(self::OPTION,array()),array('attribution_days'=>30,'payout_minimum'=>20,'terms_version'=>'1.0','payout_schedule_note'=>'Виплата після фактичного отримання коштів від Freemius.','payout_earliest_date'=>''));}
  public function save_admin_settings(){
   if(!current_user_can('manage_options'))wp_die('Forbidden',403);check_admin_referer('uart_partner_settings_save');
-  $s=$this->settings();$s['payout_minimum']=max(1,min(10000,(float)($_POST['payout_minimum']??20)));
+  $s=$this->settings();$s['payout_minimum']=max(100,min(10000,(float)($_POST['payout_minimum']??100)));
   $s['terms_version']=sanitize_text_field(wp_unslash($_POST['terms_version']??'1.0'));
   $s['payout_schedule_note']=sanitize_text_field(wp_unslash($_POST['payout_schedule_note']??''));
   $s['payout_earliest_date']=sanitize_text_field(wp_unslash($_POST['payout_earliest_date']??''));
