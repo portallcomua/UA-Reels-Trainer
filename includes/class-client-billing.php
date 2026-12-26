@@ -182,6 +182,12 @@ final class UA_Reels_Trainer_Client_Billing {
   'status'=>$data['status']??'pending','provider_ref'=>$data['provider_ref']??'','raw_payload'=>wp_json_encode($data['payload']??array()),
   'created_at'=>gmdate('Y-m-d H:i:s'),'updated_at'=>gmdate('Y-m-d H:i:s')
  ));return $wpdb->insert_id ? (int)$wpdb->insert_id : 0;}
+ private function add_calendar_months($timestamp,$months){
+  $date=new DateTimeImmutable('@'.(int)$timestamp);$date=$date->setTimezone(new DateTimeZone('UTC'));
+  $day=(int)$date->format('j');$target=$date->modify('first day of this month')->modify('+'.max(1,(int)$months).' months');
+  $last=(int)$target->format('t');
+  return $target->setDate((int)$target->format('Y'),(int)$target->format('n'),min($day,$last))->getTimestamp();
+ }
  private function access($uid,$key,$source){
   $s=$this->s();$p=$s['plans'][$key]??null;if(!$uid||!$p)return;
   $old=get_user_meta($uid,'_ua_reels_client_access',true);
@@ -189,7 +195,7 @@ final class UA_Reels_Trainer_Client_Billing {
   $lifetime=$key==='lifetime';
   $base=max(time(),is_array($old)?(int)($old['expires']??0):0);
   $months=(int)($p['duration_months']??($key==='month'?1:($key==='six_months'?6:($key==='twelve_months'?12:0))));
-  $expires=$lifetime?0:(int)strtotime('+'.$months.' months',$base);
+  $expires=$lifetime?0:$this->add_calendar_months($base,$months);
   update_user_meta($uid,'_ua_reels_trial_used',1);
   update_user_meta($uid,'_ua_reels_client_access',array('status'=>'active','plan'=>$key,'expires'=>$expires,'lifetime'=>$lifetime,'updated'=>time(),'source'=>$source));
  }
@@ -291,7 +297,7 @@ final class UA_Reels_Trainer_Client_Billing {
   global $wpdb;$rows=$wpdb->get_results($wpdb->prepare("SELECT plan_key,created_at FROM ".$this->table()." WHERE user_id=%d AND status='paid' ORDER BY created_at ASC",$uid));
   $expires=0;$lifetime=false;$last='';
   foreach((array)$rows as $row){$s=$this->s();$p=$s['plans'][$row->plan_key]??null;if(!$p)continue;if($row->plan_key==='lifetime'){$lifetime=true;$last='lifetime';break;}
-   $months=(int)($p['duration_months']??1);$purchase_time=strtotime($row->created_at.' UTC');$expires=(int)strtotime('+'.$months.' months',max($purchase_time?:time(),$expires));$last=$row->plan_key;
+   $months=(int)($p['duration_months']??1);$purchase_time=strtotime($row->created_at.' UTC');$expires=$this->add_calendar_months(max($purchase_time?:time(),$expires),$months);$last=$row->plan_key;
   }
   if($lifetime||$expires>time())update_user_meta($uid,'_ua_reels_client_access',array('status'=>'active','plan'=>$last,'expires'=>$expires,'lifetime'=>$lifetime,'updated'=>time(),'source'=>'freemius_ledger'));
   else update_user_meta($uid,'_ua_reels_client_access',array('status'=>'expired','expires'=>$expires,'lifetime'=>false,'updated'=>time(),'source'=>'freemius_refund'));
