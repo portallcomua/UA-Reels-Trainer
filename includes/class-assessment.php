@@ -102,7 +102,7 @@ final class UA_Reels_Trainer_Assessment {
   if(isset($_GET['uart_manifest'])){
    header('Content-Type: application/manifest+json; charset=utf-8');
    header('Cache-Control: public, max-age=3600');
-   $page_id=absint(get_option('ua_reels_trainer_page_id'));$start=$page_id?get_permalink($page_id):home_url('/');
+   $page_id=absint(get_option('ua_reels_trainer_page_id'));$start=esc_url_raw(get_option('uart_canonical_url',''));if(!$start)$start=$page_id?get_permalink($page_id):home_url('/');
    echo wp_json_encode(array('id'=>$start,'name'=>'UA Reels Trainer','short_name'=>'Reels Trainer','description'=>'Mixed-language reading and listening practice','start_url'=>$start,'scope'=>home_url('/'),'display'=>'standalone','background_color'=>'#101827','theme_color'=>'#101827','lang'=>'uk','icons'=>array(array('src'=>UA_REELS_TRAINER_URL.'assets/icon.svg','sizes'=>'any','type'=>'image/svg+xml','purpose'=>'any maskable'))));
    exit;
   }
