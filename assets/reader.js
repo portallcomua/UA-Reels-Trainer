@@ -25,14 +25,14 @@ function init(root){
  const scene=reader.querySelector('.uart-scene'),title=root.querySelector('.uart-reader-title'),description=root.querySelector('.uart-scene-description');
  const textBox=root.querySelector('.uart-mixed-text'),back=root.querySelector('.uart-reader-back');
  const listen=root.querySelector('.uart-listen'),stop=root.querySelector('.uart-stop');
- let current=null,queue=[],queueIndex=0,state='idle',activeUtterance=null,wordUtterance=false;
+ let current=null,queue=[],queueIndex=0,state='idle',activeUtterance=null,activeItem=null,activeChar=0,resumeItem=null,wordUtterance=false;
  const synth=window.speechSynthesis;
  const progress=d.assessment||{};
  function postData(action,values){const body=new URLSearchParams(Object.assign({action,nonce:progress.nonce||''},values));return fetch(progress.ajaxUrl||'',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body.toString()}).then(r=>r.json());}
  function saveProgress(event){if(!current)return;postData('uart_save_progress',{direction:d.direction,scene:Object.keys(d.scenes).find(k=>d.scenes[k]===current)||'',event}).then(r=>{if(r&&r.success&&r.data&&r.data.progress){const done=Object.values(r.data.progress).filter(x=>x.completed_at).length;const el=root.querySelector('.uart-progress strong');if(el)el.textContent=done+'/10';}}).catch(()=>{});}
  function setButton(){listen.textContent=state==='playing'?L.pause:(state==='paused'?L.resume:L.play);}
  function clearActive(){textBox.querySelectorAll('.uart-speaking').forEach(x=>x.classList.remove('uart-speaking'));}
- function halt(){if(synth)synth.cancel();queue=[];queueIndex=0;state='idle';activeUtterance=null;wordUtterance=false;clearActive();setButton();}
+ function halt(){if(synth)synth.cancel();queue=[];queueIndex=0;state='idle';activeUtterance=null;activeItem=null;activeChar=0;resumeItem=null;wordUtterance=false;clearActive();setButton();}
  function splitRuns(text){
   const re=/[A-Za-z]+(?:['’][A-Za-z]+)*(?:-[A-Za-z]+)*|[А-Яа-яЁёІіЇїЄєҐґ0-9]+|[^A-Za-zА-Яа-яЁёІіЇїЄєҐґ0-9]+/g;
   const runs=[];let m;
@@ -73,18 +73,18 @@ function init(root){
  function speakNext(){
   if(state!=='playing')return;
   if(queueIndex>=queue.length){clearActive();state='idle';activeUtterance=null;setButton();saveProgress('completed');return;}
-  const item=queue[queueIndex++],u=new SpeechSynthesisUtterance(item.text);
+  const item=resumeItem?(function(){const x=resumeItem;resumeItem=null;return x;})():queue[queueIndex++];activeItem=item;activeChar=0;const u=new SpeechSynthesisUtterance(item.text);
   u.lang=item.lang;u.rate=.98;u.pitch=1;
   const v=chooseVoice(item.lang);if(v)u.voice=v;
   activeUtterance=u;
   u.onboundary=e=>{
    if(e.name!=='word')return;
-   const pos=item.start+e.charIndex;clearActive();
+   activeChar=e.charIndex;const pos=item.start+e.charIndex;clearActive();
    const active=Array.from(textBox.querySelectorAll('[data-start]')).find(el=>pos>=Number(el.dataset.start)&&pos<Number(el.dataset.end));
    if(active)active.classList.add('uart-speaking');
   };
-  u.onend=()=>{clearActive();if(state==='playing')speakNext();};
-  u.onerror=()=>{clearActive();if(state==='playing')speakNext();};
+  u.onend=()=>{clearActive();activeItem=null;activeChar=0;if(state==='playing')speakNext();};
+  u.onerror=()=>{clearActive();activeItem=null;activeChar=0;if(state==='playing')speakNext();};
   synth.speak(u);
  }
  function play(){
@@ -126,8 +126,8 @@ function init(root){
  textBox.addEventListener('click',e=>{const word=e.target.closest('.uart-english-word');if(word)speakWord(word);});
  textBox.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList.contains('uart-english-word')){e.preventDefault();speakWord(e.target);}});
  listen.addEventListener('click',()=>{
-  if(state==='paused'){synth.resume();state='playing';setButton();return;}
-  if(state==='playing'){synth.pause();state='paused';setButton();return;}
+  if(state==='paused'){state='playing';setButton();speakNext();return;}
+  if(state==='playing'){if(activeItem){const remaining=activeItem.text.slice(activeChar);if(remaining.trim())resumeItem={lang:activeItem.lang,text:remaining,start:activeItem.start+activeChar,end:activeItem.end};}if(synth)synth.cancel();activeUtterance=null;activeItem=null;state='paused';clearActive();setButton();return;}
   if(wordUtterance){synth.cancel();wordUtterance=false;}
   play();
  });
