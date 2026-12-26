@@ -12,6 +12,7 @@ final class UA_Reels_Trainer_Assessment {
  private function __construct(){
   add_action('admin_menu',array($this,'menu'),110);
   add_action('init',array($this,'serve_pwa_resources'),0);
+  add_action('send_headers',array($this,'public_reader_cache_header'),20);
   add_action('wp_head',array($this,'pwa_manifest_link'),2);
   add_action('wp_footer',array($this,'pwa_install_ui'),100);
   add_action('admin_post_uart_ai_settings',array($this,'save_settings'));
@@ -117,12 +118,15 @@ final class UA_Reels_Trainer_Assessment {
    header('Service-Worker-Allowed: '.home_url('/'));
    header('Cache-Control: no-cache, no-store, must-revalidate');
    $base=UA_REELS_TRAINER_URL;
-   echo 'const CACHE="uart-shell-'.esc_js(UA_REELS_TRAINER_VERSION).'";const ASSETS='.wp_json_encode(array($base.'assets/reader.css?ver='.UA_REELS_TRAINER_VERSION,$base.'assets/reader.js?ver='.UA_REELS_TRAINER_VERSION,$base.'assets/icon.svg')).';self.addEventListener("install",e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting())));self.addEventListener("activate",e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith("uart-shell-")&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));self.addEventListener("fetch",e=>{const r=e.request;if(r.method!=="GET")return;const u=new URL(r.url);if(u.origin!==self.location.origin||r.mode==="navigate"||u.pathname.includes("wp-admin")||u.pathname.includes("wp-json")||u.search.includes("rest_route")||u.pathname.includes("admin-ajax.php"))return;if(!ASSETS.some(a=>new URL(a).href===u.href))return;e.respondWith(caches.match(r).then(hit=>hit||fetch(r)));});';
+   echo 'const CACHE="uart-shell-'.esc_js(UA_REELS_TRAINER_VERSION).'";const PAGE_CACHE=CACHE+"-pages";const ASSETS='.wp_json_encode(array($base.'assets/reader.css?ver='.UA_REELS_TRAINER_VERSION,$base.'assets/reader.js?ver='.UA_REELS_TRAINER_VERSION,$base.'assets/icon.svg')).';self.addEventListener("install",e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting())));self.addEventListener("activate",e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith("uart-shell-")&&k!==CACHE&&k!==PAGE_CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));self.addEventListener("fetch",e=>{const r=e.request;if(r.method!=="GET")return;const u=new URL(r.url);if(u.origin!==self.location.origin)return;if(r.mode==="navigate"){e.respondWith(fetch(r).then(resp=>{if(resp.ok&&resp.headers.get("X-UART-Public-Reader")==="1")caches.open(PAGE_CACHE).then(c=>c.put(r,resp.clone()));return resp;}).catch(()=>caches.match(r).then(hit=>hit||new Response("<!doctype html><meta charset=utf-8><meta name=viewport content=width=device-width,initial-scale=1><title>UA Reels Trainer</title><main style=font-family:system-ui;padding:2rem><h1>UA Reels Trainer</h1><p>Offline reading is available after you have opened the trainer while connected to the internet.</p></main>",{headers:{"Content-Type":"text/html; charset=utf-8"}}))));return;}if(u.pathname.includes("wp-admin")||u.pathname.includes("wp-json")||u.search.includes("rest_route")||u.pathname.includes("admin-ajax.php"))return;if(!ASSETS.some(a=>new URL(a).href===u.href))return;e.respondWith(caches.match(r).then(hit=>hit||fetch(r)));});';self.addEventListener("install",e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting())));self.addEventListener("activate",e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith("uart-shell-")&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));self.addEventListener("fetch",e=>{const r=e.request;if(r.method!=="GET")return;const u=new URL(r.url);if(u.origin!==self.location.origin||r.mode==="navigate"||u.pathname.includes("wp-admin")||u.pathname.includes("wp-json")||u.search.includes("rest_route")||u.pathname.includes("admin-ajax.php"))return;if(!ASSETS.some(a=>new URL(a).href===u.href))return;e.respondWith(caches.match(r).then(hit=>hit||fetch(r)));});';
    exit;
   }
  }
  private function has_trainer_shortcode(){
   if(!is_singular())return false;$post=get_post();return $post&&has_shortcode($post->post_content,'ua_reels_trainer');
+ }
+ public function public_reader_cache_header(){
+  if(!is_user_logged_in()&&$this->has_trainer_shortcode())header('X-UART-Public-Reader: 1');
  }
  public function pwa_manifest_link(){
   if(!$this->has_trainer_shortcode())return;
