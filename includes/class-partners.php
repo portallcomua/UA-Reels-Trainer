@@ -195,13 +195,33 @@ final class UA_Reels_Trainer_Partners {
   return max(0, $this->balance($uid, 'discount', $currency));
  }
 
- public function consume_discount($uid, $amount, $currency, $order_id) {
+ public function reserve_discount($uid, $amount, $currency, $order_id) {
   $amount = round((float)$amount, 2);
   if ($amount <= 0 || $this->discount_balance($uid, $currency) + 0.0001 < $amount) return false;
   return (bool)$this->add_entry(array(
-   'partner_id'=>$uid,'wallet'=>'discount','entry_type'=>'discount_used','amount'=>-$amount,
-   'currency'=>$currency,'status'=>'available','entry_key'=>'discount-used:'.$order_id,
-   'order_id'=>$order_id,'description'=>'Discount used for own learner plan'
+   'partner_id'=>$uid,'wallet'=>'discount','entry_type'=>'discount_reserve','amount'=>-$amount,
+   'currency'=>$currency,'status'=>'reserved','entry_key'=>'discount-reserve:'.$order_id,
+   'order_id'=>$order_id,'description'=>'Reserved for learner plan checkout'
+  ));
+ }
+
+ public function settle_discount($order_id) {
+  global $wpdb;
+  return (bool)$wpdb->update($this->ledger_table(),array('status'=>'available','updated_at'=>gmdate('Y-m-d H:i:s')),array('entry_key'=>'discount-reserve:'.sanitize_text_field($order_id),'status'=>'reserved'));
+ }
+
+ public function release_discount($order_id) {
+  global $wpdb;
+  return (bool)$wpdb->update($this->ledger_table(),array('status'=>'cancelled','updated_at'=>gmdate('Y-m-d H:i:s')),array('entry_key'=>'discount-reserve:'.sanitize_text_field($order_id),'status'=>'reserved'));
+ }
+
+ public function refund_discount($uid, $amount, $currency, $order_id) {
+  $amount = round((float)$amount, 2);
+  if ($amount <= 0) return false;
+  return (bool)$this->add_entry(array(
+   'partner_id'=>$uid,'wallet'=>'discount','entry_type'=>'discount_refund','amount'=>$amount,
+   'currency'=>$currency,'status'=>'available','entry_key'=>'discount-refund:'.$order_id,
+   'order_id'=>$order_id,'description'=>'Discount balance restored after payment refund'
   ));
  }
 
