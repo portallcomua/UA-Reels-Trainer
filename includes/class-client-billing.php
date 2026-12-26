@@ -175,6 +175,11 @@ final class UA_Reels_Trainer_Client_Billing {
   if($rate>0)$html.='<p class="uart-exchange-note">'.($lang==='en'?'UAH equivalent is approximate and uses the latest available NBU rate.':'Сума у гривнях орієнтовна, за останнім доступним курсом НБУ.').'</p>';
   return $html.'</div>';
  }
+ private function trainer_url(){
+  $custom=esc_url_raw(get_option('uart_canonical_url',''));if($custom)return $custom;
+  $id=absint(get_option('ua_reels_trainer_page_id'));$url=$id?get_permalink($id):'';
+  return $url?:home_url('/');
+ }
  private function table(){global $wpdb;return $wpdb->prefix.'uart_client_transactions';}
  private function tx($data){global $wpdb;$wpdb->insert($this->table(),array(
   'order_id'=>$data['order_id'],'user_id'=>(int)$data['user_id'],'email'=>sanitize_email($data['email']),
