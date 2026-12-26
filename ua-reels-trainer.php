@@ -2,7 +2,7 @@
 /**
  * Plugin Name: UA Reels Trainer
  * Description: Читання англійських історій із дослівним перекладом, поясненнями та чистим повторним читанням.
- * Version: 1.2.0
+ * Version: 1.3.0
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: UAServer
@@ -13,7 +13,7 @@
  * License: GPL-2.0-or-later
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
-define( 'UA_REELS_TRAINER_VERSION', '1.2.0' );
+define( 'UA_REELS_TRAINER_VERSION', '1.3.0' );
 define( 'UA_REELS_TRAINER_FILE', __FILE__ );
 define( 'UA_REELS_TRAINER_DIR', plugin_dir_path( __FILE__ ) );
 define( 'UA_REELS_TRAINER_URL', plugin_dir_url( __FILE__ ) );
