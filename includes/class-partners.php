@@ -257,7 +257,7 @@ final class UA_Reels_Trainer_Partners {
    <h4><?php echo $en?'My referrals':'Мої реферали'; ?></h4>
    <?php if ($ref_users) : ?><table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left"><?php echo $en?'User':'Користувач'; ?></th><th style="text-align:left"><?php echo $en?'Registered':'Реєстрація'; ?></th><th style="text-align:left"><?php echo $en?'Status':'Статус'; ?></th></tr></thead><tbody>
    <?php foreach($ref_users as $ru) : $ra=get_user_meta($ru->ID,'_ua_reels_client_access',true);$active=is_array($ra)&&($ra['status']??'')==='active'&&(!empty($ra['lifetime'])||(int)($ra['expires']??0)>time()); ?>
-   <tr><td><?php echo esc_html($ru->display_name); ?></td><td><?php echo esc_html(mysql2date('Y-m-d',$ru->user_registered)); ?></td><td><?php echo $active?'<?php echo $en?'Paid':'Оплатив'; ?>':'<?php echo $en?'Not paid yet':'Ще не оплатив'; ?>'; ?></td></tr>
+   <tr><td><?php echo esc_html($ru->display_name); ?></td><td><?php echo esc_html(mysql2date('Y-m-d',$ru->user_registered)); ?></td><td><?php echo $active?($en?'Paid':'Оплатив'):($en?'Not paid yet':'Ще не оплатив'); ?></td></tr>
    <?php endforeach; ?></tbody></table><?php else : ?><p><?php echo $en?'No referrals yet.':'Поки що запрошених користувачів немає.'; ?></p><?php endif; ?>
    <h4><?php echo $en?'Recent activity':'Останні операції'; ?></h4>
    <?php if ($entries) : ?><table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left"><?php echo $en?'Activity':'Операція'; ?></th><th style="text-align:right"><?php echo $en?'Amount':'Сума'; ?></th><th style="text-align:left"><?php echo $en?'Status':'Статус'; ?></th><th style="text-align:left"><?php echo $en?'Date':'Дата'; ?></th></tr></thead><tbody>
