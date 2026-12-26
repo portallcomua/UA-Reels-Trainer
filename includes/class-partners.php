@@ -80,12 +80,49 @@ final class UA_Reels_Trainer_Partners {
   add_action('admin_post_uart_partner_convert', array($this, 'convert_balance'));
   add_action('admin_post_uart_partner_payout', array($this, 'request_payout'));
   add_action('admin_post_uart_partner_payout_decision', array($this, 'payout_decision'));
+  add_action('admin_post_uart_partner_funds_received',array($this,'funds_received'));
+  add_action('admin_post_uart_partner_settings_save',array($this,'save_admin_settings'));
+  add_action('wp_ajax_uart_partner_payout_details',array($this,'payout_details'));
   add_action('admin_post_uart_partner_export', array($this, 'export_csv'));
   add_shortcode('uart_partner_dashboard', array($this, 'shortcode'));
   if (!wp_next_scheduled('uart_partner_cleanup_reservations')) wp_schedule_event(time()+HOUR_IN_SECONDS, 'daily', 'uart_partner_cleanup_reservations');
  }
 
  private function ledger_table() { global $wpdb; return $wpdb->prefix . 'uart_partner_ledger'; }
+ private function encrypt_payout_value($value){
+  if(!function_exists('openssl_encrypt'))return '';
+  $iv=random_bytes(16);$key=hash('sha256',wp_salt('auth'),true);
+  $encrypted=openssl_encrypt((string)$value,'AES-256-CBC',$key,OPENSSL_RAW_DATA,$iv);
+  return $encrypted===false?'':base64_encode($iv.$encrypted);
+ }
+ private function decrypt_payout_value($value){
+  if(!function_exists('openssl_decrypt'))return '';
+  $raw=base64_decode((string)$value,true);if(!$raw||strlen($raw)<17)return '';
+  $key=hash('sha256',wp_salt('auth'),true);
+  return (string)openssl_decrypt(substr($raw,16),'AES-256-CBC',$key,OPENSSL_RAW_DATA,substr($raw,0,16));
+ }
+ private function settings(){return wp_parse_args(get_option(self::OPTION,array()),array('attribution_days'=>30,'payout_minimum'=>20,'terms_version'=>'1.0','payout_schedule_note'=>'Виплата після фактичного отримання коштів від Freemius.'));}
+ public function save_admin_settings(){
+  if(!current_user_can('manage_options'))wp_die('Forbidden',403);check_admin_referer('uart_partner_settings_save');
+  $s=$this->settings();$s['payout_minimum']=max(1,min(10000,(float)($_POST['payout_minimum']??20)));
+  $s['terms_version']=sanitize_text_field(wp_unslash($_POST['terms_version']??'1.0'));
+  $s['payout_schedule_note']=sanitize_text_field(wp_unslash($_POST['payout_schedule_note']??''));
+  update_option(self::OPTION,$s,false);wp_safe_redirect(admin_url('admin.php?page=uart-partners&saved=1'));exit;
+ }
+ public function funds_received(){
+  if(!current_user_can('manage_options'))wp_die('Forbidden',403);$order=sanitize_text_field(wp_unslash($_POST['order_id']??''));check_admin_referer('uart_partner_funds_'.$order);
+  if(!$order)wp_die('Missing order ID',400);
+  global $wpdb;$t=$this->ledger_table();$rows=$wpdb->get_results($wpdb->prepare("SELECT id,description FROM $t WHERE order_id=%s AND entry_type='commission' AND status='pending_funds'",$order));
+  foreach((array)$rows as $row)$wpdb->update($t,array('status'=>'available','description'=>substr($row->description.' | Seller funds received: '.sanitize_text_field(wp_unslash($_POST['note']??'')),0,255),'updated_at'=>gmdate('Y-m-d H:i:s')),array('id'=>$row->id));
+  wp_safe_redirect(admin_url('admin.php?page=uart-partners&funds_received=1'));exit;
+ }
+ public function payout_details(){
+  if(!current_user_can('manage_options'))wp_send_json_error(array('message'=>'Forbidden'),403);
+  check_ajax_referer('uart_partner_payout_details','nonce');$id=absint($_POST['payout_id']??0);
+  global $wpdb;$row=$wpdb->get_row($wpdb->prepare("SELECT * FROM ".$this->payouts_table()." WHERE id=%d",$id));
+  if(!$row)wp_send_json_error(array('message'=>'Not found'),404);
+  wp_send_json_success(array('name'=>$this->decrypt_payout_value($row->payout_name_enc??''),'card'=>$this->decrypt_payout_value($row->payout_card_enc??'')));
+ }
  private function payouts_table() { global $wpdb; return $wpdb->prefix . 'uart_partner_payouts'; }
 
  private function referral_code($uid) {
