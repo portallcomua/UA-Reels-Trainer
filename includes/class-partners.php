@@ -265,13 +265,17 @@ final class UA_Reels_Trainer_Partners {
  public function dashboard_html() {
   $en=preg_match('/^en(?:[-,;]|$)/i',sanitize_text_field(wp_unslash($_SERVER['HTTP_ACCEPT_LANGUAGE']??'')));
   if (!is_user_logged_in()) return '<div class="uart-partner-panel"><p>'.($en?'Log in to use the partner programme.':'Увійдіть, щоб користуватися партнерською програмою.').'</p></div>';
-  $uid = get_current_user_id();
-  $code = $this->referral_code($uid);
-  $url = add_query_arg('ref', rawurlencode($code), home_url('/'));
-  $mode = get_user_meta($uid, '_uart_partner_reward_mode', true);
-  if (!in_array($mode, array('cash','discount'), true)) $mode = 'discount';
-  $cash = $this->balance($uid, 'cash', 'USD');
-  $discount = $this->balance($uid, 'discount', 'USD');
+  $uid=get_current_user_id();global $wpdb;
+  $tx_table=$wpdb->prefix.'uart_client_transactions';
+  $has_purchase=$wpdb->get_var($wpdb->prepare("SELECT id FROM $tx_table WHERE user_id=%d AND status='paid' LIMIT 1",$uid));
+  $page_id=absint(get_option('ua_reels_trainer_page_id'));$canonical=$page_id?get_permalink($page_id):home_url('/');
+  $code=$has_purchase?$this->referral_code($uid):'';
+  $url=$has_purchase?add_query_arg('ref',rawurlencode($code),$canonical):'';
+  $mode=get_user_meta($uid,'_uart_partner_reward_mode',true);if(!in_array($mode,array('cash','discount'),true))$mode='discount';
+  $cash=$this->balance($uid,'cash','USD');$discount=$this->balance($uid,'discount','USD');
+  $settings=$this->settings();$terms_version=(string)$settings['terms_version'];
+  $terms_ok=get_user_meta($uid,'_uart_partner_terms_version',true)===$terms_version;
+  $minimum=(float)$settings['payout_minimum'];
   $q = new WP_User_Query(array('meta_key'=>'_uart_referrer_id','meta_value'=>$uid,'count_total'=>true,'fields'=>'ID','number'=>1));
   $referrals = (int)$q->get_total();
   $ref_users = get_users(array('meta_key'=>'_uart_referrer_id','meta_value'=>$uid,'number'=>50,'orderby'=>'registered','order'=>'DESC'));
@@ -280,10 +284,15 @@ final class UA_Reels_Trainer_Partners {
   ob_start(); ?>
   <section class="uart-partner-panel" style="margin:28px 0;padding:20px;border:1px solid #d9e2ec;border-radius:16px;background:#fff;color:#172033">
    <h3 style="margin-top:0"><?php echo $en?'Partner programme':'Партнерська програма'; ?></h3>
-   <p><?php echo $en?'Invite friends and earn':'Запрошуйте друзів і отримуйте'; ?> <strong><?php echo esc_html(self::RATE); ?>%</strong> <?php echo $en?'in bonus credits from every confirmed payment. Use your credits for a discount on your next package.':'бонусами від кожної підтвердженої оплати. Бонуси можна використати для знижки на наступний пакет.'; ?></p>
-   <p><small><?php echo $en?'Credits are added after a payment is confirmed. Refunds reverse the related reward.':'Бонуси нараховуються після підтвердження платежу. Повернення платежу скасовує відповідну винагороду.'; ?></small></p>
+   <p><?php echo $en?'Earn 20% from direct referrals and 2% from the next partner level. Rewards are calculated from the amount actually paid after discounts.':'Отримуй 20% за прямі запрошення та 2% за другий рівень. Комісія розраховується від фактично сплаченої суми після знижок.'; ?></p>
+   <p><small><?php echo $en?'Cash rewards become payable only after the seller confirms receipt of Freemius funds. Discount credits are recorded separately. Refunds reverse both commission levels.':'Грошові нарахування стають доступними для виплати лише після підтвердження фактичного надходження коштів від Freemius. Бонуси-знижки обліковуються окремо. Повернення скасовує обидва рівні комісії.'; ?></small></p>
+   <?php if($has_purchase): ?>
    <label style="display:block;font-weight:600;margin:12px 0 6px"><?php echo $en?'Your personal referral link':'Ваше персональне посилання'; ?></label>
    <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="uart-ref-link" readonly value="<?php echo esc_attr($url); ?>" style="flex:1;min-width:220px;padding:10px;border:1px solid #ccd5df;border-radius:8px"><button type="button" class="uart-button" onclick="var x=document.getElementById('uart-ref-link');x.select();if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(x.value)}else{document.execCommand('copy')}this.textContent='<?php echo $en?'Copied':'Скопійовано'; ?>';"><?php echo $en?'Copy':'Скопіювати'; ?></button></div>
+   <?php else: ?><p><strong><?php echo $en?'Buy your first package to unlock your referral link and start earning.':'Придбай перший пакет, щоб отримати посилання, запрошувати учнів і заробляти.'; ?></strong></p><?php endif; ?>
+   <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="margin:18px 0;padding:14px;background:#f3f6fa;border-radius:12px"><input type="hidden" name="action" value="uart_partner_preference"><?php wp_nonce_field('uart_partner_preference'); ?><strong><?php echo $en?'Reward preference':'Як отримувати винагороду'; ?></strong><p><label><input type="radio" name="reward_mode" value="discount" <?php checked($mode,'discount'); ?>> <?php echo $en?'Discount credits':'Бонуси на знижку'; ?></label> <label><input type="radio" name="reward_mode" value="cash" <?php checked($mode,'cash'); ?>> <?php echo $en?'Cash payout':'Грошова виплата'; ?></label></p>
+   <label><input type="checkbox" name="terms_accept" value="1" <?php checked($terms_ok); ?>> <?php echo $en?'I have read and accept the cash payout terms.':'Я прочитав і погоджуюся з умовами грошових виплат.'; ?></label><p><small><?php echo esc_html($settings['payout_schedule_note']); ?> <?php echo $en?'Terms version: ':'Версія умов: '; echo esc_html($terms_version); ?></small></p><button class="uart-button" type="submit"><?php echo $en?'Save preference':'Зберегти вибір'; ?></button></form>
+   <?php if($mode==='cash'&&$terms_ok): ?><form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="padding:14px;background:#f8fafc;border:1px solid #dbe4ee;border-radius:12px"><input type="hidden" name="action" value="uart_partner_payout"><?php wp_nonce_field('uart_partner_payout'); ?><strong><?php echo $en?'Request a bank card payout':'Запит на виплату на картку'; ?></strong><p><?php echo $en?'Available: ':'Доступно: '; ?><strong><?php echo esc_html(number_format($cash,2).' USD'); ?></strong> · <?php echo $en?'Minimum: ':'Мінімум: '; echo esc_html(number_format($minimum,2).' USD'); ?></p><p><input required name="payout_name" class="regular-text" placeholder="<?php echo esc_attr($en?'Cardholder full name':'ПІБ власника картки'); ?>"><br><input required name="payout_card" inputmode="numeric" autocomplete="off" pattern="[0-9 ]{12,23}" class="regular-text" placeholder="<?php echo esc_attr($en?'Bank card number':'Номер банківської картки'); ?>"></p><p><input required type="number" name="amount" min="<?php echo esc_attr($minimum); ?>" max="<?php echo esc_attr(max($minimum,$cash)); ?>" step="0.01" placeholder="<?php echo esc_attr($en?'Amount USD':'Сума USD'); ?>"></p><button class="uart-button" type="submit"><?php echo $en?'Submit payout request':'Подати заявку на виплату'; ?></button></form><?php endif; ?>
    <div style="display:flex;gap:12px;flex-wrap:wrap;margin:16px 0">
     <div style="padding:12px 16px;background:#f3f6fa;border-radius:10px"><small><?php echo $en?'Invited':'Запрошено'; ?></small><div style="font-size:22px;font-weight:700"><?php echo esc_html($referrals); ?></div></div>
      
@@ -307,8 +316,13 @@ final class UA_Reels_Trainer_Partners {
  public function save_preference() {
   if (!is_user_logged_in()) wp_die('Login required',401);
   check_admin_referer('uart_partner_preference');
-  $mode = sanitize_key($_POST['reward_mode'] ?? 'cash');
-  if (!in_array($mode,array('cash','discount'),true)) $mode='cash';
+  $mode=sanitize_key($_POST['reward_mode']??'discount');if(!in_array($mode,array('cash','discount'),true))$mode='discount';
+  $settings=$this->settings();$version=(string)$settings['terms_version'];
+  if($mode==='cash'){
+   if(empty($_POST['terms_accept']))wp_die('You must accept the cash payout terms.',400);
+   update_user_meta(get_current_user_id(),'_uart_partner_terms_version',$version);
+   update_user_meta(get_current_user_id(),'_uart_partner_terms_accepted_at',time());
+  }
   update_user_meta(get_current_user_id(),'_uart_partner_reward_mode',$mode);
   wp_safe_redirect(wp_get_referer() ?: home_url('/')); exit;
  }
