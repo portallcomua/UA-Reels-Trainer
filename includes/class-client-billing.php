@@ -34,7 +34,17 @@ final class UA_Reels_Trainer_Client_Billing {
   'freemius'=>array('enabled'=>0,'product_id'=>'','secret_key'=>'','api_token'=>''),
   'liqpay'=>array('enabled'=>0,'public_key'=>'','private_key'=>'')
  );}
- private function s(){ $v=get_option(self::OPTION,array()); return wp_parse_args(is_array($v)?$v:array(),self::defaults()); }
+ private function s(){
+  $v=get_option(self::OPTION,array());$v=is_array($v)?$v:array();$defaults=self::defaults();
+  $out=wp_parse_args($v,$defaults);
+  if(empty($v['plans']['month'])){
+   $out['plans']=$defaults['plans'];
+  }else{
+   foreach($defaults['plans'] as $key=>$plan)$out['plans'][$key]=wp_parse_args($v['plans'][$key]??array(),$plan);
+  }
+  $out['freemius']=wp_parse_args($v['freemius']??array(),$defaults['freemius']);
+  return $out;
+ }
  private function __construct(){
   add_action('admin_menu',array($this,'menu'),99);
   add_action('admin_post_uart_billing_save',array($this,'save'));
@@ -84,11 +94,8 @@ final class UA_Reels_Trainer_Client_Billing {
   echo '<p><label><input type="checkbox" name="freemius[enabled]" value="1" '.checked(!empty($s['freemius']['enabled']),true,false).'> Увімкнути Freemius</label></p>';
   echo '<p>Product ID<br><input class="regular-text" name="freemius[product_id]" value="'.esc_attr($s['freemius']['product_id']).'"></p>';
   echo '<p>Product Secret Key<br><input type="password" autocomplete="new-password" class="regular-text" name="freemius[secret_key]" value="'.esc_attr($s['freemius']['secret_key']).'"></p>';
-  echo '<p>Webhook URL: <code>'.esc_html($furl).'</code></p><hr><h2>LiqPay</h2>';
-  echo '<p><label><input type="checkbox" name="liqpay[enabled]" value="1" '.checked(!empty($s['liqpay']['enabled']),true,false).'> Увімкнути LiqPay</label></p>';
-  echo '<p>Public key<br><input class="regular-text" name="liqpay[public_key]" value="'.esc_attr($s['liqpay']['public_key']).'"></p>';
-  echo '<p>Private key<br><input type="password" autocomplete="new-password" class="regular-text" name="liqpay[private_key]" value="'.esc_attr($s['liqpay']['private_key']).'"></p>';
-  echo '<p>Callback URL: <code>'.esc_html($lurl).'</code></p><p>PayPal та інші шлюзи будуть додаватися окремими адаптерами після перевірки цього платіжного циклу.</p>';
+  echo '<p>API Bearer Token (потрібен для персональних купонів бонусного балансу)<br><input type="password" autocomplete="new-password" class="large-text" name="freemius[api_token]" value="'.esc_attr($s['freemius']['api_token']??'').'"></p>';
+  echo '<p>Webhook URL: <code>'.esc_html($furl).'</code></p><p>Використовуємо лише Freemius. LiqPay для учнів вимкнено.</p>';
   submit_button('Зберегти платіжні системи'); echo '</form>';
  }
  public function save(){
@@ -144,6 +151,7 @@ final class UA_Reels_Trainer_Client_Billing {
   $base=max(time(),is_array($old)?(int)($old['expires']??0):0);
   $months=(int)($p['duration_months']??($key==='month'?1:($key==='six_months'?6:($key==='twelve_months'?12:0))));
   $expires=$lifetime?0:(int)strtotime('+'.$months.' months',$base);
+  update_user_meta($uid,'_ua_reels_trial_used',1);
   update_user_meta($uid,'_ua_reels_client_access',array('status'=>'active','plan'=>$key,'expires'=>$expires,'lifetime'=>$lifetime,'updated'=>time(),'source'=>$source));
  }
  public function checkout(){
@@ -177,7 +185,7 @@ final class UA_Reels_Trainer_Client_Billing {
    if($refunded&&$refunded->status==='paid'){
     $wpdb->update($this->table(),array('status'=>'refunded','updated_at'=>gmdate('Y-m-d H:i:s')),array('order_id'=>$refunded->order_id));
     do_action('uart_payment_refunded',$refunded->order_id,$refunded->user_id);
-    update_user_meta((int)$refunded->user_id,'_ua_reels_client_access',array('status'=>'expired','expires'=>time(),'lifetime'=>false,'updated'=>time(),'source'=>'freemius_refund'));
+    $this->rebuild_access((int)$refunded->user_id);
    }
    return rest_ensure_response(array('ok'=>true,'refunded'=>(bool)$refunded));
   }
@@ -192,6 +200,15 @@ final class UA_Reels_Trainer_Client_Billing {
   if(!$exists){$paid_amount=(float)($this->recursive($p,array('amount'))?:$s['plans'][$key]['amount']);$paid_currency=$this->recursive($p,array('currency'))?:$s['plans'][$key]['currency'];
    $this->tx(array('order_id'=>$oid,'user_id'=>$u->ID,'email'=>$email,'plan_key'=>$key,'provider'=>'freemius','amount'=>$paid_amount,'gross_amount'=>$paid_amount,'currency'=>$paid_currency,'status'=>'paid','provider_ref'=>$eid,'payload'=>$p));$this->access($u->ID,$key,'freemius');do_action('uart_payment_confirmed',$u->ID,$paid_amount,$paid_currency,$oid,$key,'freemius');}
   return rest_ensure_response(array('ok'=>true,'duplicate'=>(bool)$exists));
+ }
+ private function rebuild_access($uid){
+  global $wpdb;$rows=$wpdb->get_results($wpdb->prepare("SELECT plan_key FROM ".$this->table()." WHERE user_id=%d AND status='paid' ORDER BY created_at ASC",$uid));
+  $expires=0;$lifetime=false;$last='';
+  foreach((array)$rows as $row){$s=$this->s();$p=$s['plans'][$row->plan_key]??null;if(!$p)continue;if($row->plan_key==='lifetime'){$lifetime=true;$last='lifetime';break;}
+   $months=(int)($p['duration_months']??1);$expires=(int)strtotime('+'.$months.' months',max(time(),$expires));$last=$row->plan_key;
+  }
+  if($lifetime||$expires>time())update_user_meta($uid,'_ua_reels_client_access',array('status'=>'active','plan'=>$last,'expires'=>$expires,'lifetime'=>$lifetime,'updated'=>time(),'source'=>'freemius_ledger'));
+  else update_user_meta($uid,'_ua_reels_client_access',array('status'=>'expired','expires'=>$expires,'lifetime'=>false,'updated'=>time(),'source'=>'freemius_refund'));
  }
  public function liqpay($req){
   $s=$this->s();$data=(string)$req->get_param('data');$sig=(string)$req->get_param('signature');$key=$s['liqpay']['private_key']??'';
