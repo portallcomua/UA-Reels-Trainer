@@ -61,6 +61,7 @@ function init(root){
   return matches.sort((a,b)=>score(b)-score(a))[0];
  }
  function speakWord(el){
+  if(d.guest){showAuthGate();return;}
   if(!synth||!el)return;
   halt();wordUtterance=true;state='playing';
   const u=new SpeechSynthesisUtterance(el.textContent.trim());u.lang=d.direction==='en-uk'?'uk-UA':'en-US';
