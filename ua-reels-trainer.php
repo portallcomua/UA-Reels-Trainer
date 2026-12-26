@@ -289,7 +289,7 @@ final class UA_Reels_Trainer_Updater {
 	}
 	public static function info( $result, $action, $args ) {
 		if ( 'plugin_information' !== $action || empty( $args->slug ) || 'ua-reels-trainer' !== $args->slug ) { return $result; } $r = self::release(); if ( ! $r ) { return $result; }
-		return (object) array( 'name' => 'UA Reels Trainer', 'slug' => 'ua-reels-trainer', 'version' => self::version( $r ), 'author' => '<a href="https://uaserver.pp.ua/">UAServer</a>', 'homepage' => 'https://github.com/' . self::REPO, 'download_link' => self::package( $r ), 'sections' => array( 'description' => 'English listening practice in a vertical Reels-style player.', 'changelog' => wp_kses_post( $r['body'] ?? '' ) ) );
+		return (object) array( 'name' => 'UA Reels Trainer', 'slug' => 'ua-reels-trainer', 'version' => self::version( $r ), 'author' => '<a href="https://uaserver.pp.ua/">UAServer</a>', 'homepage' => 'https://github.com/' . self::REPO, 'download_link' => self::package( $r ), 'sections' => array( 'description' => 'Contextual mixed Ukrainian-English reading, listening and AI learning practice.', 'changelog' => wp_kses_post( $r['body'] ?? '' ) ) );
 	}
 	public static function refresh() { if ( current_user_can( 'update_plugins' ) ) { delete_transient( self::CACHE ); if ( function_exists( 'wp_update_plugins' ) ) { wp_update_plugins(); } } }
 	public static function fix_dir( $source, $remote_source, $upgrader, $hook_extra ) {
