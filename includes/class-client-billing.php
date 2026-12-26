@@ -51,6 +51,7 @@ final class UA_Reels_Trainer_Client_Billing {
   add_action('admin_post_uart_billing_export',array($this,'export_csv'));
   add_action('admin_post_uart_billing_export_xlsx',array($this,'export_xlsx'));
   add_action('admin_post_uart_billing_checkout',array($this,'checkout'));
+  add_action('admin_post_uart_partner_coupon_checkout',array($this,'partner_coupon_checkout'));
   add_action('rest_api_init',array($this,'routes'));
   if(get_option('uart_client_billing_db_version')!== '1.2.0'){ self::activate(); update_option('uart_client_billing_db_version','1.2.0',false); }
  }
@@ -133,6 +134,10 @@ final class UA_Reels_Trainer_Client_Billing {
    if(!empty($s['freemius']['enabled'])&&!empty($p['checkout_url'])&&!empty($p['freemius_plan_id'])){
     $url=add_query_arg('email',wp_get_current_user()->user_email,$p['checkout_url']);
     $html.='<a class="uart-button" target="_blank" rel="noopener" href="'.esc_url($url).'">Придбати через Freemius</a>';
+    $partners=class_exists('UA_Reels_Trainer_Partners')?UA_Reels_Trainer_Partners::instance():null;
+    if($partners&&$partners->discount_balance(get_current_user_id(),'USD')>=1&& !empty($s['freemius']['api_token'])){
+     $html.='<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="uart_partner_coupon_checkout"><input type="hidden" name="plan" value="'.esc_attr($key).'">'.wp_nonce_field('uart_partner_coupon_'.$key,'_wpnonce',true,false).'<button class="uart-button uart-button-light" type="submit">Застосувати бонуси та придбати</button></form>';
+    }
    }else{$html.='<small>Пакет ще не підключено адміністратором.</small>';}
    $html.='</div>';
   }
@@ -168,6 +173,43 @@ final class UA_Reels_Trainer_Client_Billing {
   $data=base64_encode(wp_json_encode($payload));$sig=base64_encode(hash('sha3-256',$s['liqpay']['private_key'].$data.$s['liqpay']['private_key'],true));
   echo '<form id="pay" method="post" action="https://www.liqpay.ua/api/3/checkout"><input type="hidden" name="data" value="'.esc_attr($data).'"><input type="hidden" name="signature" value="'.esc_attr($sig).'"></form><script>document.getElementById("pay").submit()</script>';exit;
  }
+ public function partner_coupon_checkout(){
+  if(!is_user_logged_in())wp_die('Login required',401);
+  $key=sanitize_key($_POST['plan']??'');check_admin_referer('uart_partner_coupon_'.$key);
+  $s=$this->s();$plan=$s['plans'][$key]??null;$f=$s['freemius']??array();
+  if(!$plan||empty($plan['enabled'])||empty($plan['freemius_plan_id'])||empty($plan['checkout_url'])||empty($f['enabled'])||empty($f['api_token'])||empty($f['product_id']))wp_die('Freemius plan or API credentials are not configured.',400);
+  if(!class_exists('UA_Reels_Trainer_Partners'))wp_die('Partner bonus system unavailable.',500);
+  $uid=get_current_user_id();$partners=UA_Reels_Trainer_Partners::instance();$balance=$partners->discount_balance($uid,'USD');
+  $discount=min((int)floor($balance+0.00001),(int)floor((float)$plan['amount']+0.00001));
+  if($discount<1)wp_die('Your bonus balance is less than $1.',400);
+  $order='uartbonus-'.$uid.'-'.wp_generate_password(16,false,false);
+  if(!$partners->reserve_discount($uid,$discount,'USD',$order))wp_die('Could not reserve your bonus balance.',409);
+  if($discount >= (float)$plan['amount']){
+   $txid=$this->tx(array('order_id'=>$order,'user_id'=>$uid,'email'=>wp_get_current_user()->user_email,'plan_key'=>$key,'provider'=>'partner_discount','amount'=>0,'gross_amount'=>$plan['amount'],'discount_amount'=>$plan['amount'],'currency'=>'USD','status'=>'paid'));
+   if(!$txid){$partners->release_discount($order);wp_die('Could not record bonus purchase.',500);}
+   $this->access($uid,$key,'partner_discount');$partners->settle_discount($order);
+   wp_safe_redirect(add_query_arg('uart_access','active',home_url('/')));exit;
+  }
+  $code='UART'.strtoupper(wp_generate_password(12,false,false));
+  $payload=array(
+   'plans'=>(string)$plan['freemius_plan_id'],'code'=>$code,'discount'=>$discount,'discount_type'=>'dollar',
+   'user_type'=>'all','start_date'=>gmdate('Y-m-d H:i:s'),'end_date'=>gmdate('Y-m-d H:i:s',time()+DAY_IN_SECONDS),
+   'redemptions_limit'=>1,'has_renewals_discount'=>false,'has_addons_discount'=>false,'is_one_per_user'=>true,'is_active'=>true
+  );
+  $response=wp_remote_post('https://api.freemius.com/v1/products/'.rawurlencode($f['product_id']).'/coupons.json',array(
+   'timeout'=>20,'headers'=>array('Authorization'=>'Bearer '.$f['api_token'],'Content-Type'=>'application/json','Accept'=>'application/json'),'body'=>wp_json_encode($payload)
+  ));
+  if(is_wp_error($response)||wp_remote_retrieve_response_code($response)<200||wp_remote_retrieve_response_code($response)>=300){
+   $partners->release_discount($order);wp_die('Freemius could not create the personal bonus coupon. Check API Bearer Token and product settings.',502);
+  }
+  $coupon=json_decode(wp_remote_retrieve_body($response),true);$coupon_id=(string)($coupon['id']??'');
+  if(!$coupon_id){$partners->release_discount($order);wp_die('Freemius returned no coupon ID.',502);}
+  $map=get_option('uart_freemius_coupon_map',array());if(!is_array($map))$map=array();
+  $map[$coupon_id]=array('order_id'=>$order,'user_id'=>$uid,'plan_key'=>$key,'discount'=>(float)$discount,'created'=>time());
+  update_option('uart_freemius_coupon_map',$map,false);
+  $checkout=add_query_arg(array('email'=>wp_get_current_user()->user_email,'coupon'=>$code,'hide_coupon'=>'true'),$plan['checkout_url']);
+  wp_safe_redirect($checkout);exit;
+ }
  public function routes(){
   register_rest_route('ua-reels-trainer/v1','/webhook/freemius',array('methods'=>'POST','callback'=>array($this,'freemius'),'permission_callback'=>'__return_true'));
   register_rest_route('ua-reels-trainer/v1','/webhook/liqpay',array('methods'=>'POST','callback'=>array($this,'liqpay'),'permission_callback'=>'__return_true'));
@@ -185,6 +227,7 @@ final class UA_Reels_Trainer_Client_Billing {
    if($refunded&&$refunded->status==='paid'){
     $wpdb->update($this->table(),array('status'=>'refunded','updated_at'=>gmdate('Y-m-d H:i:s')),array('order_id'=>$refunded->order_id));
     do_action('uart_payment_refunded',$refunded->order_id,$refunded->user_id);
+    if((float)($refunded->discount_amount??0)>0&&class_exists('UA_Reels_Trainer_Partners'))UA_Reels_Trainer_Partners::instance()->refund_discount((int)$refunded->user_id,(float)$refunded->discount_amount,$refunded->currency,$refunded->order_id);
     $this->rebuild_access((int)$refunded->user_id);
    }
    return rest_ensure_response(array('ok'=>true,'refunded'=>(bool)$refunded));
@@ -197,8 +240,16 @@ final class UA_Reels_Trainer_Client_Billing {
   if($type!=='payment.created')return rest_ensure_response(array('ok'=>true,'ignored'=>$type));
   $eid=(string)$this->recursive($p,array('id','event_id','payment_id'));$oid='fs-'.($eid?:hash('sha256',$raw));
   global $wpdb;$exists=$wpdb->get_var($wpdb->prepare('SELECT id FROM '.$this->table().' WHERE order_id=%s',$oid));
-  if(!$exists){$paid_amount=(float)($this->recursive($p,array('amount'))?:$s['plans'][$key]['amount']);$paid_currency=$this->recursive($p,array('currency'))?:$s['plans'][$key]['currency'];
-   $this->tx(array('order_id'=>$oid,'user_id'=>$u->ID,'email'=>$email,'plan_key'=>$key,'provider'=>'freemius','amount'=>$paid_amount,'gross_amount'=>$paid_amount,'currency'=>$paid_currency,'status'=>'paid','provider_ref'=>$eid,'payload'=>$p));$this->access($u->ID,$key,'freemius');do_action('uart_payment_confirmed',$u->ID,$paid_amount,$paid_currency,$oid,$key,'freemius');}
+  if(!$exists){
+   $paid_amount=(float)($this->recursive($p,array('amount'))?:$s['plans'][$key]['amount']);$paid_currency=$this->recursive($p,array('currency'))?:'USD';
+   $coupon_id=(string)$this->recursive($p,array('coupon_id'));$map=get_option('uart_freemius_coupon_map',array());$coupon_data=$coupon_id&&isset($map[$coupon_id])?$map[$coupon_id]:array();
+   $discount=(float)($coupon_data['discount']??0);$tx_order=$coupon_data['order_id']??$oid;
+   $this->tx(array('order_id'=>$oid,'user_id'=>$u->ID,'email'=>$email,'plan_key'=>$key,'provider'=>'freemius','amount'=>$paid_amount,'gross_amount'=>$paid_amount+$discount,'discount_amount'=>$discount,'currency'=>$paid_currency,'status'=>'paid','provider_ref'=>$eid,'payload'=>$p));
+   $this->access($u->ID,$key,'freemius');
+   if($discount>0&&class_exists('UA_Reels_Trainer_Partners'))UA_Reels_Trainer_Partners::instance()->settle_discount($tx_order);
+   if($coupon_id&&isset($map[$coupon_id])){unset($map[$coupon_id]);update_option('uart_freemius_coupon_map',$map,false);}
+   do_action('uart_payment_confirmed',$u->ID,$paid_amount,$paid_currency,$oid,$key,'freemius');
+  }
   return rest_ensure_response(array('ok'=>true,'duplicate'=>(bool)$exists));
  }
  private function rebuild_access($uid){
