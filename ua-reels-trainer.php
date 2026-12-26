@@ -98,6 +98,17 @@ final class UA_Reels_Trainer {
 		return (bool) apply_filters( 'ua_reels_trainer_client_access', false, $uid, get_current_blog_id() );
 	}
 	private function client_pro( $uid ) { return $this->trial_active( $uid ) || $this->client_paid( $uid ); }
+	private function client_service() {
+		$cached = get_transient( 'ua_reels_trainer_clients_service' );
+		if ( is_array( $cached ) && ! empty( $cached['slug'] ) ) { return $cached; }
+		$url = add_query_arg( array( 'service' => 'ua-reels-trainer-clients', 'locale' => determine_locale() ), 'https://uaserver.pp.ua/wp-json/upb/v1/service' );
+		$r = wp_safe_remote_get( $url, array( 'timeout' => 8, 'redirection' => 2, 'headers' => array( 'Accept' => 'application/json', 'User-Agent' => 'UA-Reels-Trainer/' . UA_REELS_TRAINER_VERSION ) ) );
+		if ( is_wp_error( $r ) || 200 !== (int) wp_remote_retrieve_response_code( $r ) ) { return array(); }
+		$d = json_decode( wp_remote_retrieve_body( $r ), true );
+		if ( ! is_array( $d ) || 'ua-reels-trainer-clients' !== sanitize_title( $d['slug'] ?? '' ) ) { return array(); }
+		set_transient( 'ua_reels_trainer_clients_service', $d, 10 * MINUTE_IN_SECONDS );
+		return $d;
+	}
 
 	public function translate_strings( $translated, $original, $domain ) {
 		if ( 'ua-reels-trainer' !== $domain || 0 === strpos( determine_locale(), 'uk' ) ) { return $translated; }
@@ -120,6 +131,10 @@ final class UA_Reels_Trainer {
 			'Фрази англійською — кожна з нового рядка' => 'English phrases — one per line',
 			'Зберегти набори' => 'Save collections', 'Налаштування' => 'Settings',
 			'Клієнтський сервіс UAPM:' => 'UAPM client service:',
+			'Оформити доступ' => 'Get access',
+			'Ліцензія самого плагіна перевіряється окремо від підписки учня:' => 'The plugin license is checked separately from a learner subscription:',
+			'Активна' => 'Active',
+			'Не активна / не додано до whitelist' => 'Inactive / not whitelisted',
 		);
 		return isset( $map[ $original ] ) ? $map[ $original ] : $translated;
 	}
@@ -130,9 +145,11 @@ final class UA_Reels_Trainer {
 		}
 		$uid = get_current_user_id();
 		$trial = $this->trial_active( $uid );
-		$pro = $trial || $this->client_paid( $uid ) || $this->site_pro();
+		$pro = $trial || $this->client_paid( $uid );
 		$topics = $this->topics();
 		$visible = $pro ? $topics : array_slice( $topics, 0, 5, true );
+		$client_service = $this->client_service();
+		$checkout_url = $client_service['checkout_url'] ?? $client_service['url'] ?? '';
 		wp_enqueue_style( 'ua-reels-trainer' );
 		wp_enqueue_script( 'ua-reels-trainer' );
 		wp_localize_script( 'ua-reels-trainer', 'UARtData', array(
@@ -148,7 +165,7 @@ final class UA_Reels_Trainer {
 				<?php foreach ( $visible as $key => $topic ) : ?>
 					<button class="uart-topic" type="button" data-topic="<?php echo esc_attr( $key ); ?>"><span class="uart-topic-icon"><?php echo esc_html( $topic['icon'] ?? '▶' ); ?></span><strong><?php echo esc_html( $topic['title'] ?? $key ); ?></strong><small><?php echo esc_html( count( $topic['phrases'] ?? array() ) ); ?> <?php esc_html_e( 'фраз', 'ua-reels-trainer' ); ?></small></button>
 				<?php endforeach; ?>
-				<?php if ( ! $pro ) : ?><div class="uart-pro-tile"><strong>PRO</strong><span><?php esc_html_e( 'Ще 5 тематичних наборів', 'ua-reels-trainer' ); ?></span><small><?php esc_html_e( 'Доступ надається після активації підписки', 'ua-reels-trainer' ); ?></small></div><?php endif; ?>
+				<?php if ( ! $pro ) : ?><div class="uart-pro-tile"><strong>PRO</strong><span><?php esc_html_e( 'Ще 5 тематичних наборів', 'ua-reels-trainer' ); ?></span><small><?php esc_html_e( 'Доступ надається після активації підписки', 'ua-reels-trainer' ); ?></small><?php if ( $checkout_url && wp_http_validate_url( $checkout_url ) ) : ?><a class="uart-button" href="<?php echo esc_url( $checkout_url ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Оформити доступ', 'ua-reels-trainer' ); ?></a><?php endif; ?></div><?php endif; ?>
 				</div>
 				<div class="uart-player" hidden><div class="uart-scene">
 					<div class="uart-player-top"><button type="button" class="uart-back">← <?php esc_html_e( 'Теми', 'ua-reels-trainer' ); ?></button><span class="uart-counter">1 / 1</span></div>
@@ -186,7 +203,7 @@ final class UA_Reels_Trainer {
 		<p><label><?php esc_html_e( 'Іконка', 'ua-reels-trainer' ); ?><br><input name="topics[<?php echo esc_attr( $key ); ?>][icon]" value="<?php echo esc_attr( $topic['icon'] ?? '' ); ?>"></label></p>
 		<p><label><?php esc_html_e( 'Фрази англійською — кожна з нового рядка', 'ua-reels-trainer' ); ?><br><textarea class="large-text" rows="7" name="topics[<?php echo esc_attr( $key ); ?>][phrases]"><?php echo esc_textarea( implode( "\n", $topic['phrases'] ?? array() ) ); ?></textarea></label></p></details><?php endforeach; ?>
 		<?php submit_button( __( 'Зберегти набори', 'ua-reels-trainer' ) ); ?></form><p>Shortcode: <code>[ua_reels_trainer]</code></p>
-		<p><?php esc_html_e( 'Клієнтський сервіс UAPM:', 'ua-reels-trainer' ); ?> <code>ua-reels-trainer-clients</code></p></div><?php
+		<p><?php esc_html_e( 'Клієнтський сервіс UAPM:', 'ua-reels-trainer' ); ?> <code>ua-reels-trainer-clients</code></p><p><?php esc_html_e( 'Ліцензія самого плагіна перевіряється окремо від підписки учня:', 'ua-reels-trainer' ); ?> <strong><?php echo $this->site_pro() ? esc_html__( 'Активна', 'ua-reels-trainer' ) : esc_html__( 'Не активна / не додано до whitelist', 'ua-reels-trainer' ); ?></strong></p></div><?php
 	}
 	public function save_topics() {
 		if ( ! current_user_can( 'manage_options' ) ) { wp_die( 'Forbidden', 403 ); }
