@@ -114,7 +114,8 @@ final class UA_Reels_Trainer_Reader {
   $stories=$this->stories($direction);
   $uid=get_current_user_id();
   if($uid&&get_user_meta($uid,'_uart_email_verified',true)==='0')return '<div class="uart-reader-locked"><h2>'.($en?'Confirm your email':'Підтверди email').'</h2><p>'.($en?'We sent you a confirmation link. Check your inbox and spam folder, then refresh this page.':'Ми надіслали лист із посиланням для підтвердження адреси. Перевір пошту та папку «Спам», а потім онови сторінку.').'</p></div>';
-  $paid=$uid?$this->paid_access($uid):false;
+  $billing_access=get_option('uart_client_billing',array());$whitelist=is_array($billing_access['whitelist_emails']??null)?array_map('strtolower',$billing_access['whitelist_emails']):array();$user=$uid?get_userdata($uid):false;$whitelisted=$user&&in_array(strtolower($user->user_email),$whitelist,true);
+  $paid=$uid?($this->paid_access($uid)||$whitelisted):false;
   $can_learn=$uid&&($this->has_access($uid));
   $trial_active=$can_learn&&!$paid;
   $is_expired=$uid&&!$can_learn;
@@ -152,7 +153,7 @@ final class UA_Reels_Trainer_Reader {
   }
   $has_access=true;
   $trial_start=(int)get_user_meta(get_current_user_id(),'_ua_reels_trial_started',true);
-  $billing=get_option('uart_client_billing',array());$trial_days=isset($billing['trial_days'])?min(30,max(1,absint($billing['trial_days']))):5;
+  $billing=get_option('uart_client_billing',array());$trial_days=5;
   $trial_expiry=$trial_start?($trial_start+$trial_days*DAY_IN_SECONDS):0;
   wp_enqueue_style('uart-reader',UA_REELS_TRAINER_URL.'assets/reader.css',array(),UA_REELS_TRAINER_VERSION);
   wp_enqueue_script('uart-reader',UA_REELS_TRAINER_URL.'assets/reader.js',array(),UA_REELS_TRAINER_VERSION,true);
