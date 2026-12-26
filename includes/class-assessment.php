@@ -11,6 +11,9 @@ final class UA_Reels_Trainer_Assessment {
  public static function instance(){if(!self::$instance)self::$instance=new self();return self::$instance;}
  private function __construct(){
   add_action('admin_menu',array($this,'menu'),110);
+  add_action('init',array($this,'serve_pwa_resources'),0);
+  add_action('wp_head',array($this,'pwa_manifest_link'),2);
+  add_action('wp_footer',array($this,'pwa_install_ui'),100);
   add_action('admin_post_uart_ai_settings',array($this,'save_settings'));
   add_action('wp_ajax_uart_save_progress',array($this,'save_progress'));
   add_action('wp_ajax_uart_assess_answer',array($this,'assess_answer'));
@@ -90,4 +93,35 @@ final class UA_Reels_Trainer_Assessment {
   $done=0;foreach((array)$p as $v)if(!empty($v['completed_at']))$done++;
   return array('progress'=>$p,'completed'=>$done,'total'=>10,'ajaxUrl'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('uart_assessment'));
  }
+ public function serve_pwa_resources(){
+  if(isset($_GET['uart_manifest'])){
+   header('Content-Type: application/manifest+json; charset=utf-8');
+   header('Cache-Control: public, max-age=3600');
+   $page_id=absint(get_option('ua_reels_trainer_page_id'));$start=$page_id?get_permalink($page_id):home_url('/');
+   echo wp_json_encode(array('id'=>$start,'name'=>'UA Reels Trainer','short_name'=>'Reels Trainer','description'=>'Mixed-language reading and listening practice','start_url'=>$start,'scope'=>home_url('/'),'display'=>'standalone','background_color'=>'#101827','theme_color'=>'#101827','lang'=>'uk','icons'=>array(array('src'=>UA_REELS_TRAINER_URL.'assets/icon.svg','sizes'=>'any','type'=>'image/svg+xml','purpose'=>'any maskable'))));
+   exit;
+  }
+  if(isset($_GET['uart_pwa_sw'])){
+   header('Content-Type: application/javascript; charset=utf-8');
+   header('Service-Worker-Allowed: '.home_url('/'));
+   header('Cache-Control: no-cache, no-store, must-revalidate');
+   $base=UA_REELS_TRAINER_URL;
+   echo 'const CACHE="uart-shell-'.esc_js(UA_REELS_TRAINER_VERSION).'";const ASSETS='.wp_json_encode(array($base.'assets/reader.css?ver='.UA_REELS_TRAINER_VERSION,$base.'assets/reader.js?ver='.UA_REELS_TRAINER_VERSION,$base.'assets/icon.svg')).';self.addEventListener("install",e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting())));self.addEventListener("activate",e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith("uart-shell-")&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));self.addEventListener("fetch",e=>{const r=e.request;if(r.method!=="GET")return;const u=new URL(r.url);if(u.origin!==self.location.origin||r.mode==="navigate"||u.pathname.includes("wp-admin")||u.pathname.includes("wp-json")||u.search.includes("rest_route")||u.pathname.includes("admin-ajax.php"))return;if(!ASSETS.some(a=>new URL(a).href===u.href))return;e.respondWith(caches.match(r).then(hit=>hit||fetch(r)));});';
+   exit;
+  }
+ }
+ private function has_trainer_shortcode(){
+  if(!is_singular())return false;$post=get_post();return $post&&has_shortcode($post->post_content,'ua_reels_trainer');
+ }
+ public function pwa_manifest_link(){
+  if(!$this->has_trainer_shortcode())return;
+  echo '<link rel="manifest" href="'.esc_url(add_query_arg('uart_manifest','1',home_url('/'))).'">'."\\n";
+  echo '<meta name="theme-color" content="#101827">'."\\n";
+ }
+ public function pwa_install_ui(){
+  if(!$this->has_trainer_shortcode())return;
+  echo '<div class="uart-pwa-install" hidden><button type="button" class="uart-pwa-install-button">Встановити застосунок</button><span class="uart-pwa-ios-help" hidden>На iPhone: натисни «Поділитися» → «На початковий екран».</span></div>';
+  echo '<script>(function(){if("serviceWorker" in navigator){navigator.serviceWorker.register("'.esc_js(add_query_arg('uart_pwa_sw','1',home_url('/'))). '",{scope:"'.esc_js(home_url('/')).'"}).catch(function(){});}var box=document.querySelector(".uart-pwa-install"),btn=box&&box.querySelector("button"),ios=box&&box.querySelector(".uart-pwa-ios-help"),promptEvent=null;if(!box)return;window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();promptEvent=e;box.hidden=false;});if(/iphone|ipad|ipod/i.test(navigator.userAgent)&&!window.navigator.standalone){box.hidden=false;ios.hidden=false;btn.hidden=true;}if(btn)btn.addEventListener("click",function(){if(!promptEvent)return;promptEvent.prompt();promptEvent.userChoice.finally(function(){promptEvent=null;box.hidden=true;});});window.addEventListener("appinstalled",function(){box.hidden=true;});})();</script>';
+ }
+
 }
