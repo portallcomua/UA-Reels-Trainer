@@ -145,8 +145,9 @@ final class UA_Reels_Trainer {
 			return '<div class="uart-login"><h2>' . esc_html__( 'Тренажер англійської', 'ua-reels-trainer' ) . '</h2><p>' . esc_html__( 'Увійдіть або зареєструйтеся, щоб почати заняття.', 'ua-reels-trainer' ) . '</p><a class="uart-button" href="' . esc_url( wp_login_url( get_permalink() ) ) . '">' . esc_html__( 'Увійти', 'ua-reels-trainer' ) . '</a> <a class="uart-button uart-button-light" href="' . esc_url( wp_registration_url() ) . '">' . esc_html__( 'Реєстрація', 'ua-reels-trainer' ) . '</a></div>';
 		}
 		$uid = get_current_user_id();
-		$trial = $this->trial_active( $uid );
-		$pro = $trial || $this->client_paid( $uid );
+		$paid = $this->client_paid( $uid );
+		$trial = $paid ? false : $this->trial_active( $uid );
+		$pro = $trial || $paid;
 		$topics = $this->topics();
 		$visible = $pro ? $topics : array_slice( $topics, 0, 5, true );
 		$client_service = $this->client_service();
