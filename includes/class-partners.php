@@ -197,9 +197,8 @@ final class UA_Reels_Trainer_Partners {
   if(!$buyer_id||$amount<=0||!$order_id||!$currency)return;
   $direct=absint(get_user_meta($buyer_id,'_uart_referrer_id',true));
   if(!$direct||$direct===$buyer_id)return;
+  // The approved programme pays a single-level 20% commission only.
   $this->create_commission($direct,$buyer_id,$order_id,$amount,$currency,$plan_key,$provider,20,1);
-  $second=absint(get_user_meta($direct,'_uart_referrer_id',true));
-  if($second&&$second!==$buyer_id&&$second!==$direct)$this->create_commission($second,$buyer_id,$order_id,$amount,$currency,$plan_key,$provider,2,2);
  }
  private function create_commission($partner_id,$buyer_id,$order_id,$amount,$currency,$plan_key,$provider,$rate,$level){
   global $wpdb;$t=$this->ledger_table();
