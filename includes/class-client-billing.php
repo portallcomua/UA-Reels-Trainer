@@ -152,7 +152,9 @@ final class UA_Reels_Trainer_Client_Billing {
  ));return $wpdb->insert_id ? (int)$wpdb->insert_id : 0;}
  private function access($uid,$key,$source){
   $s=$this->s();$p=$s['plans'][$key]??null;if(!$uid||!$p)return;
-  $old=get_user_meta($uid,'_ua_reels_client_access',true);$lifetime=$key==='lifetime';
+  $old=get_user_meta($uid,'_ua_reels_client_access',true);
+  if(is_array($old)&&!empty($old['lifetime'])&&($old['status']??'')==='active'&&$key!=='lifetime')return;
+  $lifetime=$key==='lifetime';
   $base=max(time(),is_array($old)?(int)($old['expires']??0):0);
   $months=(int)($p['duration_months']??($key==='month'?1:($key==='six_months'?6:($key==='twelve_months'?12:0))));
   $expires=$lifetime?0:(int)strtotime('+'.$months.' months',$base);
@@ -244,7 +246,8 @@ final class UA_Reels_Trainer_Client_Billing {
    $paid_amount=(float)($this->recursive($p,array('amount'))?:$s['plans'][$key]['amount']);$paid_currency=$this->recursive($p,array('currency'))?:'USD';
    $coupon_id=(string)$this->recursive($p,array('coupon_id'));$map=get_option('uart_freemius_coupon_map',array());$coupon_data=$coupon_id&&isset($map[$coupon_id])?$map[$coupon_id]:array();
    $discount=(float)($coupon_data['discount']??0);$tx_order=$coupon_data['order_id']??$oid;
-   $this->tx(array('order_id'=>$oid,'user_id'=>$u->ID,'email'=>$email,'plan_key'=>$key,'provider'=>'freemius','amount'=>$paid_amount,'gross_amount'=>$paid_amount+$discount,'discount_amount'=>$discount,'currency'=>$paid_currency,'status'=>'paid','provider_ref'=>$eid,'payload'=>$p));
+   $txid=$this->tx(array('order_id'=>$oid,'user_id'=>$u->ID,'email'=>$email,'plan_key'=>$key,'provider'=>'freemius','amount'=>$paid_amount,'gross_amount'=>$paid_amount+$discount,'discount_amount'=>$discount,'currency'=>$paid_currency,'status'=>'paid','provider_ref'=>$eid,'payload'=>$p));
+   if(!$txid)return new WP_Error('transaction_failed','Could not record verified Freemius payment',array('status'=>500));
    $this->access($u->ID,$key,'freemius');
    if($discount>0&&class_exists('UA_Reels_Trainer_Partners'))UA_Reels_Trainer_Partners::instance()->settle_discount($tx_order);
    if($coupon_id&&isset($map[$coupon_id])){unset($map[$coupon_id]);update_option('uart_freemius_coupon_map',$map,false);}
