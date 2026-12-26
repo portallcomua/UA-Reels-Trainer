@@ -141,7 +141,7 @@ final class UA_Reels_Trainer_Reader {
    <?php echo class_exists('UA_Reels_Trainer_Client_Billing')?UA_Reels_Trainer_Client_Billing::instance()->render_plans():''; ?>
   </div>
   <?php else: ?>
-  <div class="uart-reader-app" data-ua-reels-reader>
+  <div class="uart-reader-app" data-ua-reels-reader style="--uart-reader-font-size:<?php echo absint(get_option('uart_reader_font_size',30)); ?>px">
    <header class="uart-reader-head"><span class="uart-reader-kicker">UA REELS TRAINER</span><h2><?php echo $en?'Read. Listen. Remember.':'Читай. Слухай. Запам’ятовуй.'; ?></h2><p><?php echo $direction==='uk-en'?($en?'Ukrainian-led mixed stories with English vocabulary.':'Історії з українською основою та English словами.') : ($en?'English-led mixed stories with Ukrainian vocabulary.':'Історії з англійською основою та українськими словами.'); ?></p></header>
    <nav class="uart-direction-nav" aria-label="Learning direction"><a class="<?php echo $direction==='uk-en'?'is-active':''; ?>" href="<?php echo esc_url(add_query_arg('uart_direction','uk-en',remove_query_arg('uart_scene'))); ?>">🇺🇦 → 🇬🇧</a><a class="<?php echo $direction==='en-uk'?'is-active':''; ?>" href="<?php echo esc_url(add_query_arg('uart_direction','en-uk',remove_query_arg('uart_scene'))); ?>">🇬🇧 → 🇺🇦</a></nav>
    <p class="uart-progress" data-completed="<?php echo absint(UA_Reels_Trainer_Assessment::instance()->frontend_data($uid,$direction)['completed']); ?>"><?php echo $en?'Completed stories: ':'Пройдено історій: '; ?><strong><?php echo absint(UA_Reels_Trainer_Assessment::instance()->frontend_data($uid,$direction)['completed']); ?>/10</strong></p>
@@ -179,6 +179,7 @@ final class UA_Reels_Trainer_Reader {
    <p><label>Короткий опис<br><input class="large-text" name="stories[<?php echo esc_attr($key); ?>][description]" value="<?php echo esc_attr($s['description']??''); ?>"></label></p>
    <p><label>Змішаний текст (саме так він відображатиметься й озвучуватиметься)<br><textarea class="large-text" rows="6" name="stories[<?php echo esc_attr($key); ?>][text]"><?php echo esc_textarea($s['text']??''); ?></textarea></label></p>
   </details><?php endforeach; ?>
+  <p><label><strong>Розмір тексту уроку (px)</strong><br><input type="number" name="reader_font_size" min="18" max="40" value="<?php echo absint(get_option('uart_reader_font_size',30)); ?>"></label></p>
   <p><label><strong>Канонічна URL сторінка тренажера</strong><br><input type="url" class="large-text" name="canonical_url" value="<?php echo esc_attr(get_option('uart_canonical_url',$this->trainer_url())); ?>" placeholder="https://example.com/ert/"></label><br><small>Ця адреса використовується для реферальних посилань, PWA та листів. Залиш порожньою, щоб використовувати сторінку з основним shortcode.</small></p>
   <?php submit_button('Зберегти історії та налаштування'); ?></form><p>Shortcode: <code>[ua_reels_trainer]</code></p></div>
  <?php }
@@ -189,6 +190,7 @@ final class UA_Reels_Trainer_Reader {
    $clean[$key]=array('title'=>sanitize_text_field($s['title']??$key),'theme'=>sanitize_key($s['theme']??'city'),'description'=>sanitize_text_field($s['description']??''),'text'=>$text);
   }
   if($clean)update_option(self::OPTION,$clean,false);
+  $font=max(18,min(40,absint($_POST['reader_font_size']??30)));update_option('uart_reader_font_size',$font,false);
   $canonical=esc_url_raw(wp_unslash($_POST['canonical_url']??''));if($canonical&&wp_parse_url($canonical,PHP_URL_HOST)===wp_parse_url(home_url('/'),PHP_URL_HOST))update_option('uart_canonical_url',$canonical,false);
   wp_safe_redirect(admin_url('admin.php?page=uart-reading-library&saved=1'));exit;
  }
