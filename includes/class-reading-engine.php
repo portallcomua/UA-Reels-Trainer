@@ -5,6 +5,8 @@ final class UA_Reels_Trainer_Reader {
  private static $instance;
  public static function instance(){if(!self::$instance)self::$instance=new self();return self::$instance;}
  private function __construct(){
+  add_action('init',array($this,'verify_email_link'),1);
+  add_action('user_register',array($this,'send_verification_email'),20,1);
   add_action('init',array($this,'replace_shortcode'),99);
   add_action('admin_menu',array($this,'admin_menu'),30);
   add_action('admin_post_uart_save_stories',array($this,'save_stories'));
@@ -14,6 +16,27 @@ final class UA_Reels_Trainer_Reader {
   $s=get_option(self::OPTION,array());
   if(is_array($s)&&$s){$first=reset($s);if(is_array($first)&&!empty($first['text']))return $s;}
   return $this->defaults();
+ }
+ public function send_verification_email($uid){
+  if(!$uid)return;
+  update_user_meta($uid,'_uart_email_verified','0');
+  $token=wp_generate_password(48,false,false);
+  update_user_meta($uid,'_uart_email_verify_hash',wp_hash_password($token));
+  $user=get_user_by('id',$uid);if(!$user)return;
+  $url=add_query_arg(array('uart_verify_email'=>$uid,'token'=>$token),home_url('/'));
+  $subject='Підтвердження email — UA Reels Trainer';
+  $message="Вітаємо! Щоб підтвердити email та почати навчання, відкрийте посилання:\n\n".$url."\n\nЯкщо ви не реєструвалися, проігноруйте цей лист.";
+  wp_mail($user->user_email,$subject,$message);
+ }
+ public function verify_email_link(){
+  if(empty($_GET['uart_verify_email'])||empty($_GET['token']))return;
+  $uid=absint($_GET['uart_verify_email']);$token=sanitize_text_field(wp_unslash($_GET['token']));
+  $hash=(string)get_user_meta($uid,'_uart_email_verify_hash',true);
+  if($uid&&$hash&&wp_check_password($token,$hash)){
+   update_user_meta($uid,'_uart_email_verified','1');delete_user_meta($uid,'_uart_email_verify_hash');
+   wp_safe_redirect(add_query_arg('email_verified','1',home_url('/')));exit;
+  }
+  wp_die('Посилання підтвердження недійсне або вже використане.', 'UA Reels Trainer', array('response'=>400));
  }
  public function replace_shortcode(){
   remove_shortcode('ua_reels_trainer');
@@ -26,13 +49,15 @@ final class UA_Reels_Trainer_Reader {
  private function has_access($uid){
   if($this->paid_access($uid))return true;
   $start=(int)get_user_meta($uid,'_ua_reels_trial_started',true);
-  if(!$start){$start=time();update_user_meta($uid,'_ua_reels_trial_started',$start);}
+  if(!$start){if(get_user_meta($uid,'_ua_reels_trial_used',true))return false;$start=time();update_user_meta($uid,'_ua_reels_trial_started',$start);update_user_meta($uid,'_ua_reels_trial_used',1);}
   $settings=get_option('uart_client_billing',array());$days=isset($settings['trial_days'])?absint($settings['trial_days']):30;
   return $days>0&&(time()-$start)<$days*DAY_IN_SECONDS;
  }
  public function shortcode(){
   if(!is_user_logged_in())return '<div class="uart-login"><h2>Змішане читання</h2><p>Увійдіть або зареєструйтеся, щоб почати.</p><a class="uart-button" href="'.esc_url(wp_login_url(get_permalink())).'">Увійти</a> <a class="uart-button uart-button-light" href="'.esc_url(wp_registration_url()).'">Реєстрація</a></div>';
-  $stories=$this->stories();$has_access=$this->has_access(get_current_user_id());$visible=$has_access?$stories:array();
+  $uid=get_current_user_id();
+  if(get_user_meta($uid,'_uart_email_verified',true)==='0')return '<div class="uart-reader-locked"><h2>Підтверди email</h2><p>Ми надіслали лист із посиланням для підтвердження адреси. Перевір пошту та папку «Спам», а потім онови цю сторінку.</p></div>';
+  $stories=$this->stories();$has_access=$this->has_access($uid);$visible=$has_access?$stories:array();
   $trial_start=(int)get_user_meta(get_current_user_id(),'_ua_reels_trial_started',true);
   $trial_days=30;
   $trial_expiry=$trial_start?($trial_start+$trial_days*DAY_IN_SECONDS):0;
