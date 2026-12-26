@@ -19,9 +19,12 @@ final class UA_Reels_Trainer_Reader {
   remove_shortcode('ua_reels_trainer');
   add_shortcode('ua_reels_trainer',array($this,'shortcode'));
  }
- private function has_access($uid){
+ private function paid_access($uid){
   $a=get_user_meta($uid,'_ua_reels_client_access',true);
-  if(is_array($a)&&($a['status']??'')==='active'&&(!empty($a['lifetime'])||(int)($a['expires']??0)>time()))return true;
+  return is_array($a)&&($a['status']??'')==='active'&&(!empty($a['lifetime'])||(int)($a['expires']??0)>time());
+ }
+ private function has_access($uid){
+  if($this->paid_access($uid))return true;
   $start=(int)get_user_meta($uid,'_ua_reels_trial_started',true);
   if(!$start){$start=time();update_user_meta($uid,'_ua_reels_trial_started',$start);}
   $settings=get_option('uart_client_billing',array());$days=isset($settings['trial_days'])?absint($settings['trial_days']):30;
@@ -29,7 +32,10 @@ final class UA_Reels_Trainer_Reader {
  }
  public function shortcode(){
   if(!is_user_logged_in())return '<div class="uart-login"><h2>Змішане читання</h2><p>Увійдіть або зареєструйтеся, щоб почати.</p><a class="uart-button" href="'.esc_url(wp_login_url(get_permalink())).'">Увійти</a> <a class="uart-button uart-button-light" href="'.esc_url(wp_registration_url()).'">Реєстрація</a></div>';
-  $stories=$this->stories();$visible=$stories;
+  $stories=$this->stories();$has_access=$this->has_access(get_current_user_id());$visible=$has_access?$stories:array();
+  $trial_start=(int)get_user_meta(get_current_user_id(),'_ua_reels_trial_started',true);
+  $trial_days=30;
+  $trial_expiry=$trial_start?($trial_start+$trial_days*DAY_IN_SECONDS):0;
   wp_enqueue_style('uart-reader',UA_REELS_TRAINER_URL.'assets/reader.css',array(),UA_REELS_TRAINER_VERSION);
   wp_enqueue_script('uart-reader',UA_REELS_TRAINER_URL.'assets/reader.js',array(),UA_REELS_TRAINER_VERSION,true);
   $public=array();
@@ -39,6 +45,13 @@ final class UA_Reels_Trainer_Reader {
   }
   wp_localize_script('uart-reader','UARtReader',array('scenes'=>$public,'labels'=>array('play'=>'Прослухати','pause'=>'Пауза','stop'=>'Зупинити')));
   ob_start(); ?>
+  <?php if(!$has_access): ?>
+  <div class="uart-reader-locked">
+   <h2>Твій пробний доступ завершився</h2>
+   <p>Щоб продовжити навчання, обери пакет доступу. Акаунт і твій навчальний прогрес залишаються.</p>
+   <?php echo class_exists('UA_Reels_Trainer_Client_Billing')?UA_Reels_Trainer_Client_Billing::instance()->render_plans():''; ?>
+  </div>
+  <?php else: ?>
   <div class="uart-reader-app" data-ua-reels-reader>
    <header class="uart-reader-head"><span class="uart-reader-kicker">UA REELS TRAINER</span><h2>Читай. Слухай. Запам’ятовуй.</h2><p>Українська та English природно переплітаються в одному тексті.</p></header>
    <div class="uart-story-list">
@@ -50,14 +63,16 @@ final class UA_Reels_Trainer_Reader {
     <article class="uart-scene"><div class="uart-scene-overlay"></div><div class="uart-scene-content"><h3 class="uart-reader-title"></h3><p class="uart-scene-description"></p><div class="uart-mixed-text" aria-live="polite"></div></div><div class="uart-reader-actions"><button type="button" class="uart-listen">▶ Прослухати</button><button type="button" class="uart-stop">■ Зупинити</button></div></article>
    </section>
    <p class="uart-reader-footnote">Озвучення перемикає український та англійський голоси відповідно до мови кожного фрагмента.</p>
+   <?php if($trial_expiry && !$this->paid_access(get_current_user_id())): ?><p class="uart-trial-note">Пробний доступ активний до <?php echo esc_html(wp_date('d.m.Y',$trial_expiry)); ?>.</p><?php endif; ?>
   </div>
+  <?php endif; ?>
   <?php echo class_exists('UA_Reels_Trainer_Partners') ? UA_Reels_Trainer_Partners::instance()->dashboard_html() : ''; ?>
   <?php return ob_get_clean();
  }
  public function admin_menu(){add_submenu_page('ua-reels-trainer','Змішані історії','Історії (10 сцен)','manage_options','uart-reading-library',array($this,'admin_page'));}
  public function admin_page(){
   if(!current_user_can('manage_options'))return;$stories=$this->stories(); ?>
-  <div class="wrap"><h1>10 змішаних історій</h1><p>Вводь текст так, як учень має його бачити й чути: українські та English слова впереміш. Озвучення автоматично обирає голос за абеткою. Жодних рівнів або окремих словників.</p>
+  <div class="wrap"><h1>10 змішаних історій</h1><p>Текст має бути природним міксом українських та English слів в одному реченні. Наприклад: «в данну minute твій brain запам’ятав already 5 new слів». Озвучення читає кожен фрагмент голосом відповідної мови.</p>
   <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>"><input type="hidden" name="action" value="uart_save_stories"><?php wp_nonce_field('uart_save_stories'); ?>
   <?php foreach($stories as $key=>$s): ?><details open style="background:#fff;border:1px solid #ccd0d4;padding:14px;margin:12px 0"><summary><strong><?php echo esc_html($s['title']??$key); ?></strong></summary>
    <p><label>Назва<br><input class="regular-text" name="stories[<?php echo esc_attr($key); ?>][title]" value="<?php echo esc_attr($s['title']??''); ?>"></label>
