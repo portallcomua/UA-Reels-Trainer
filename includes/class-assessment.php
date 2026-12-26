@@ -30,6 +30,8 @@ final class UA_Reels_Trainer_Assessment {
   echo '<p>API endpoint<br><input class="large-text" name="endpoint" value="'.esc_attr($s['endpoint']).'"></p><p>Model<br><input class="regular-text" name="model" value="'.esc_attr($s['model']).'"></p>';
   echo '<p>API key<br><input type="password" autocomplete="new-password" class="large-text" name="api_key" value="" placeholder="API key збережено — залиш порожнім, щоб не змінювати"></p>';
   echo '<div class="notice notice-info inline"><p><strong>Де отримати API-ключ:</strong><br>OpenAI: <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">створити API key</a> у своєму акаунті OpenAI.<br>OpenRouter: <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer">створити ключ OpenRouter</a>. Після створення скопіюй ключ і встав у поле API key вище.<br><br><strong>Рекомендовані налаштування:</strong> OpenAI → endpoint <code>https://api.openai.com/v1/chat/completions</code> → модель <code>gpt-4.1-mini</code>; або OpenRouter → endpoint <code>https://openrouter.ai/api/v1/chat/completions</code> → обрана сумісна модель. Використання API може бути платним і тарифікується провайдером окремо.</p></div><p><small>API key не додається до GitHub або ZIP. Якщо ключ уже збережений, залиш поле порожнім, щоб не змінювати його.</small></p>';
+  echo '<hr><h2>Інтерфейс і PWA</h2><p><label><strong>Розмір основного тексту історії (px)</strong><br><input type="number" name="reader_font_size" min="18" max="40" value="'.absint(get_option('uart_reader_font_size',30)).'"> <small>18–40 px, стандартно 30 px. Застосовується на смартфонах і комп’ютерах.</small></label></p>';
+  echo '<p><label><strong>Канонічна адреса тренажера</strong><br><input type="url" class="large-text" name="canonical_url" value="'.esc_attr(get_option('uart_canonical_url','')).'" placeholder="'.esc_attr(home_url('/')).'"></label><br><small>Вкажи адресу сторінки з shortcode, наприклад https://example.com/ert/. Має бути той самий домен, що й WordPress. Порожнє поле використовує основну сторінку плагіна; ця адреса використовується для PWA, партнерських посилань і листів.</small></p>';
   submit_button('Зберегти налаштування');echo '</form><h2>Як це працює</h2><ol><li>Учень відкриває історію та читає або слухає її.</li><li>Переказує зміст текстом або диктує відповідь.</li><li>AI оцінює розуміння за шкалою 0–100 і пояснює, що вдалося, що пропущено та що варто повторити.</li><li>Результат додається до особистої історії прогресу окремо для кожного напряму.</li></ol><p>Для диктування браузер використовує Web Speech API, якщо пристрій його підтримує. Аудіозапис не надсилається й не зберігається.</p></div>';
  }
  public function save_settings(){
@@ -39,6 +41,10 @@ final class UA_Reels_Trainer_Assessment {
   $endpoint=esc_url_raw(wp_unslash($_POST['endpoint']??''));$model=sanitize_text_field(wp_unslash($_POST['model']??''));
   $key=sanitize_text_field(wp_unslash($_POST['api_key']??''));
   update_option(self::OPTION,array('enabled'=>empty($_POST['enabled'])?0:1,'provider'=>$provider,'endpoint'=>$endpoint?:self::defaults()['endpoint'],'model'=>$model?:'gpt-4.1-mini','api_key'=>$key!==''?$key:$old['api_key']),false);
+  $font=max(18,min(40,absint($_POST['reader_font_size']??30)));update_option('uart_reader_font_size',$font,false);
+  $canonical=esc_url_raw(wp_unslash($_POST['canonical_url']??''));
+  if($canonical&&wp_parse_url($canonical,PHP_URL_HOST)===wp_parse_url(home_url('/'),PHP_URL_HOST))update_option('uart_canonical_url',$canonical,false);
+  elseif($canonical==='')delete_option('uart_canonical_url');
   wp_safe_redirect(admin_url('admin.php?page=uart-ai-assessment&saved=1'));exit;
  }
  private function valid_request(){
