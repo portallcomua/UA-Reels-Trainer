@@ -66,9 +66,9 @@ final class UA_Reels_Trainer_Reader {
     continue;
    }
    $start=(int)get_user_meta($uid,'_ua_reels_trial_started',true);if(!$start)continue;
-   $expiry=$start+30*DAY_IN_SECONDS;$key=(string)$expiry;
+   $billing=get_option('uart_client_billing',array());$trial_days=min(30,max(1,absint($billing['trial_days']??5)));$expiry=$start+$trial_days*DAY_IN_SECONDS;$key=(string)$expiry;
    if($expiry>time()&&$expiry-time()<=3*DAY_IN_SECONDS&&get_user_meta($uid,'_uart_trial_reminder_sent',true)!==$key){
-    wp_mail($email,'Твій trial UA Reels Trainer скоро завершиться',"Нагадуємо: 30-денний пробний доступ завершується ".wp_date('d.m.Y',$expiry).". Обери пакет у тренажері, щоб не переривати навчання: ".home_url('/'));
+    wp_mail($email,'Твій trial UA Reels Trainer скоро завершиться',"Нагадуємо:  . $trial_days . "-денний пробний доступ завершується ".wp_date('d.m.Y',$expiry).". Обери пакет у тренажері, щоб не переривати навчання: ".home_url('/'));
     update_user_meta($uid,'_uart_trial_reminder_sent',$key);
    }elseif($expiry<=time()&&get_user_meta($uid,'_uart_trial_expired_notice_sent',true)!==$key){
     wp_mail($email,'Твій trial UA Reels Trainer завершився',"Пробний період завершився. Акаунт і прогрес збережені. Обери пакет, щоб продовжити навчання: ".home_url('/'));
@@ -88,7 +88,7 @@ final class UA_Reels_Trainer_Reader {
   if($this->paid_access($uid))return true;
   $start=(int)get_user_meta($uid,'_ua_reels_trial_started',true);
   if(!$start){if(get_user_meta($uid,'_ua_reels_trial_used',true))return false;$start=time();update_user_meta($uid,'_ua_reels_trial_started',$start);update_user_meta($uid,'_ua_reels_trial_used',1);}
-  $settings=get_option('uart_client_billing',array());$days=isset($settings['trial_days'])?absint($settings['trial_days']):30;
+  $settings=get_option('uart_client_billing',array());$days=isset($settings['trial_days'])?min(30,max(1,absint($settings['trial_days']))):5;
   return $days>0&&(time()-$start)<$days*DAY_IN_SECONDS;
  }
  public function shortcode(){
@@ -98,7 +98,7 @@ final class UA_Reels_Trainer_Reader {
   if(get_user_meta($uid,'_uart_email_verified',true)==='0')return '<div class="uart-reader-locked"><h2>'.($en?'Confirm your email':'Підтверди email').'</h2><p>'.($en?'We sent you a confirmation link. Check your inbox and spam folder, then refresh this page.':'Ми надіслали лист із посиланням для підтвердження адреси. Перевір пошту та папку «Спам», а потім онови сторінку.').'</p></div>';
   $stories=$this->stories();$has_access=$this->has_access($uid);$visible=$has_access?$stories:array();
   $trial_start=(int)get_user_meta(get_current_user_id(),'_ua_reels_trial_started',true);
-  $trial_days=30;
+  $billing=get_option('uart_client_billing',array());$trial_days=isset($billing['trial_days'])?min(30,max(1,absint($billing['trial_days']))):5;
   $trial_expiry=$trial_start?($trial_start+$trial_days*DAY_IN_SECONDS):0;
   wp_enqueue_style('uart-reader',UA_REELS_TRAINER_URL.'assets/reader.css',array(),UA_REELS_TRAINER_VERSION);
   wp_enqueue_script('uart-reader',UA_REELS_TRAINER_URL.'assets/reader.js',array(),UA_REELS_TRAINER_VERSION,true);
