@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: UA Reels Trainer
- * Description: Вертикальний тренажер англійської з озвученням фраз у стилі Reels.
- * Version: 1.1.0
+ * Description: Читання англійських історій із дослівним перекладом, поясненнями та чистим повторним читанням.
+ * Version: 1.2.0
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: UAServer
@@ -13,12 +13,13 @@
  * License: GPL-2.0-or-later
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
-define( 'UA_REELS_TRAINER_VERSION', '1.1.0' );
+define( 'UA_REELS_TRAINER_VERSION', '1.2.0' );
 define( 'UA_REELS_TRAINER_FILE', __FILE__ );
 define( 'UA_REELS_TRAINER_DIR', plugin_dir_path( __FILE__ ) );
 define( 'UA_REELS_TRAINER_URL', plugin_dir_url( __FILE__ ) );
 if ( ! defined( 'UA_REELS_TRAINER_EDITION' ) ) { define( 'UA_REELS_TRAINER_EDITION', 'free' ); }
 require_once UA_REELS_TRAINER_DIR . 'includes/class-client-billing.php';
+require_once UA_REELS_TRAINER_DIR . 'includes/class-reading-engine.php';
 
 final class UA_Reels_Trainer {
 	const SLUG = 'ua-reels-trainer';
@@ -184,7 +185,7 @@ final class UA_Reels_Trainer {
 		if ( $topic ) { $stats[ $day ]['topics'][ $topic ] = (int) ( $stats[ $day ]['topics'][ $topic ] ?? 0 ) + 1; }
 		update_option( self::STATS, $stats, false ); wp_send_json_success();
 	}
-	public function menu() { add_menu_page( 'UA Reels Trainer', 'UA Reels Trainer', 'manage_options', self::SLUG, array( $this, 'admin_page' ), 'dashicons-format-video', 58 ); }
+	public function menu() { add_menu_page( 'UA Reels Trainer', 'UA Reels Trainer', 'manage_options', self::SLUG, array( UA_Reels_Trainer_Reader::instance(), 'admin_page' ), 'dashicons-book-alt', 58 ); }
 	public function admin_page() {
 		if ( ! current_user_can( 'manage_options' ) ) { return; }
 		$topics = $this->topics(); $stats = get_option( self::STATS, array() ); $starts = 0; $done = 0; $visitors = 0;
@@ -244,6 +245,7 @@ final class UA_Reels_Trainer {
 }
 register_activation_hook( __FILE__, array( 'UA_Reels_Trainer', 'activate' ) );
 UA_Reels_Trainer::instance();
+UA_Reels_Trainer_Reader::instance();
 
 final class UA_Reels_Trainer_Updater {
 	const REPO = 'portallcomua/UA-Reels-Trainer';
