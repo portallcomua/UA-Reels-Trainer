@@ -225,6 +225,7 @@ final class UA_Reels_Trainer {
 			foreach ( $lines as $line ) { $line = sanitize_text_field( $line ); if ( $line !== '' ) { $phrases[] = $line; } }
 			if ( $key && $title && $phrases ) { $clean[ $key ] = array( 'title' => $title, 'icon' => $icon, 'phrases' => array_slice( $phrases, 0, 100 ) ); }
 		}
+		if ( ! isset( $_POST['topics'] ) ) { $clean = $this->topics(); }
 		$new = isset( $_POST['new_topic'] ) && is_array( $_POST['new_topic'] ) ? wp_unslash( $_POST['new_topic'] ) : array();
 		$new_key = sanitize_key( $new['key'] ?? '' ); $new_title = sanitize_text_field( $new['title'] ?? '' ); $new_icon = sanitize_text_field( $new['icon'] ?? '' );
 		$new_lines = preg_split( '/\\r\\n|\\r|\\n/', (string) ( $new['phrases'] ?? '' ) ); $new_phrases = array();
