@@ -108,7 +108,7 @@ final class UA_Reels_Trainer_Reader {
    foreach($stories as $key=>$story){
     $return=add_query_arg(array('uart_scene'=>sanitize_key($key),'uart_direction'=>$direction),get_permalink());
     $login=wp_login_url($return);
-    $register=add_query_arg('redirect_to',rawurlencode($return),wp_registration_url());
+    $register=add_query_arg('redirect_to',$return,wp_registration_url());
     $guest.='<article class="uart-story-card uart-theme-'.esc_attr(sanitize_key($story['theme']??'city')).'" style="padding:16px;display:flex;flex-direction:column;justify-content:flex-end"><strong>'.esc_html($story['title']??$key).'</strong><small>'.esc_html($story['description']??'').'</small><span class="uart-card-open">'.($en?'Choose this story':'Обрати цю історію').'</span><span style="display:flex;gap:8px;flex-wrap:wrap"><a class="uart-button" href="'.esc_url($login).'">'.($en?'Log in':'Увійти').'</a><a class="uart-button uart-button-light" href="'.esc_url($register).'">'.($en?'Register':'Реєстрація').'</a></span></article>';
    }
    return $guest.'</div></div>';
