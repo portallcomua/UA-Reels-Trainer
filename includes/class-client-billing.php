@@ -35,6 +35,7 @@ final class UA_Reels_Trainer_Client_Billing {
   add_action('admin_menu',array($this,'menu'),99);
   add_action('admin_post_uart_billing_save',array($this,'save'));
   add_action('admin_post_uart_billing_export',array($this,'export_csv'));
+  add_action('admin_post_uart_billing_export_xlsx',array($this,'export_xlsx'));
   add_action('admin_post_uart_billing_checkout',array($this,'checkout'));
   add_action('rest_api_init',array($this,'routes'));
   if(get_option('uart_client_billing_db_version')!== '1.1.0'){ self::activate(); update_option('uart_client_billing_db_version','1.1.0',false); }
@@ -154,9 +155,9 @@ final class UA_Reels_Trainer_Client_Billing {
   foreach($s['plans'] as $k=>$v)if($planid&&(string)($v['freemius_plan_id']??'')===$planid)$key=$k;
   $email=sanitize_email($this->recursive($p,array('email','user_email')));$u=$email?get_user_by('email',$email):false;
   if(!$u||!$key)return new WP_Error('mapping_missing','User email or plan ID was not matched',array('status'=>422));
-  if(strpos($type,'refund')!==false||strpos($type,'chargeback')!==false){update_user_meta($u->ID,'_ua_reels_client_access',array('status'=>'expired','expires'=>time(),'lifetime'=>false,'updated'=>time(),'source'=>'freemius'));return rest_ensure_response(array('ok'=>true,'revoked'=>true));}
+  if(strpos($type,'refund')!==false||strpos($type,'dispute.lost')!==false){update_user_meta($u->ID,'_ua_reels_client_access',array('status'=>'expired','expires'=>time(),'lifetime'=>false,'updated'=>time(),'source'=>'freemius'));return rest_ensure_response(array('ok'=>true,'revoked'=>true));}
   if(strpos($type,'cancel')!==false){$a=get_user_meta($u->ID,'_ua_reels_client_access',true);if(is_array($a)){$a['cancelled']=true;update_user_meta($u->ID,'_ua_reels_client_access',$a);}return rest_ensure_response(array('ok'=>true,'cancelled'=>true));}
-  if(strpos($type,'payment')===false&&strpos($type,'subscription')===false&&strpos($type,'license.activated')===false)return rest_ensure_response(array('ok'=>true,'ignored'=>$type));
+  if($type!=='payment.created')return rest_ensure_response(array('ok'=>true,'ignored'=>$type));
   $eid=(string)$this->recursive($p,array('id','event_id','payment_id'));$oid='fs-'.($eid?:hash('sha256',$raw));
   global $wpdb;$exists=$wpdb->get_var($wpdb->prepare('SELECT id FROM '.$this->table().' WHERE order_id=%s',$oid));
   if(!$exists){$this->tx(array('order_id'=>$oid,'user_id'=>$u->ID,'email'=>$email,'plan_key'=>$key,'provider'=>'freemius','amount'=>$this->recursive($p,array('amount'))?:$s['plans'][$key]['amount'],'currency'=>$this->recursive($p,array('currency'))?:$s['plans'][$key]['currency'],'status'=>'paid','provider_ref'=>$eid,'payload'=>$p));$this->access($u->ID,$key,'freemius');}
@@ -183,9 +184,30 @@ final class UA_Reels_Trainer_Client_Billing {
  }
  private function transactions(){
   global $wpdb;$rows=$wpdb->get_results('SELECT * FROM '.$this->table().' ORDER BY id DESC LIMIT 200');
-  echo '<h2>Останні платежі</h2><p><a class="button button-primary" href="'.esc_url(wp_nonce_url(admin_url('admin-post.php?action=uart_billing_export'),'uart_billing_export')).'">Експорт усіх платежів для Excel (CSV)</a></p><table class="widefat striped"><tr><th>Дата UTC</th><th>Email</th><th>План</th><th>Система</th><th>Сума</th><th>Статус</th></tr>';
+  echo '<h2>Останні платежі</h2><p><a class="button button-primary" href="'.esc_url(wp_nonce_url(admin_url('admin-post.php?action=uart_billing_export_xlsx'),'uart_billing_export_xlsx')).'">Експорт усіх платежів в Excel (.xlsx)</a></p><table class="widefat striped"><tr><th>Дата UTC</th><th>Email</th><th>План</th><th>Система</th><th>Сума</th><th>Статус</th></tr>';
   foreach($rows as $r)echo '<tr><td>'.esc_html($r->created_at).'</td><td>'.esc_html($r->email).'</td><td>'.esc_html($r->plan_key).'</td><td>'.esc_html($r->provider).'</td><td>'.esc_html($r->amount.' '.$r->currency).'</td><td>'.esc_html($r->status).'</td></tr>';
   echo '</table><p>Показано останні 200 платежів.</p>';
+ }
+ public function export_xlsx(){
+  if(!current_user_can('manage_options'))wp_die('Forbidden',403);check_admin_referer('uart_billing_export_xlsx');
+  if(!class_exists('ZipArchive')){$this->export_csv();return;}
+  global $wpdb;$rows=$wpdb->get_results('SELECT * FROM '.$this->table().' ORDER BY id ASC',ARRAY_A);
+  $headers=array('ID','Order ID','User ID','Email','Plan','Provider','Amount','Currency','Status','Provider Ref','Created UTC','Updated UTC','Payload');
+  $xmlRows='';$all=array_merge(array($headers),array_map('array_values',$rows));
+  foreach($all as $ri=>$row){$xmlRows.='<row r="'.($ri+1).'">';foreach($row as $ci=>$value){
+   $col='';$n=$ci+1;while($n){$rem=($n-1)%26;$col=chr(65+$rem).$col;$n=(int)(($n-1)/26);}
+   $cell=htmlspecialchars((string)$value,ENT_XML1|ENT_COMPAT,'UTF-8');
+   $xmlRows.='<c r="'.$col.($ri+1).'" t="inlineStr"><is><t xml:space="preserve">'.$cell.'</t></is></c>';
+  }$xmlRows.='</row>';}
+  $sheet='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'.$xmlRows.'</sheetData></worksheet>';
+  $tmp=wp_tempnam('uart-export.xlsx');$zip=new ZipArchive();
+  if(true!==$zip->open($tmp,ZipArchive::CREATE|ZipArchive::OVERWRITE)){$this->export_csv();return;}
+  $zip->addFromString('[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>');
+  $zip->addFromString('_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+  $zip->addFromString('xl/workbook.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Transactions" sheetId="1" r:id="rId1"/></sheets></workbook>');
+  $zip->addFromString('xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>');
+  $zip->addFromString('xl/worksheets/sheet1.xml',$sheet);$zip->close();
+  nocache_headers();header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');header('Content-Disposition: attachment; filename=ua-reels-transactions-'.gmdate('Y-m-d').'.xlsx');header('Content-Length: '.filesize($tmp));readfile($tmp);@unlink($tmp);exit;
  }
  public function export_csv(){
   if(!current_user_can('manage_options'))wp_die('Forbidden',403);check_admin_referer('uart_billing_export');global $wpdb;
