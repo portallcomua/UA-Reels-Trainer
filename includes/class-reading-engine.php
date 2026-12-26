@@ -123,6 +123,7 @@ final class UA_Reels_Trainer_Reader {
    <p class="uart-reader-footnote">Озвучення перемикає український та англійський голоси відповідно до мови кожного фрагмента.</p>
    <?php if($trial_expiry && !$this->paid_access(get_current_user_id())): ?><p class="uart-trial-note">Пробний доступ активний до <?php echo esc_html(wp_date('d.m.Y',$trial_expiry)); ?>.</p><?php endif; ?>
   </div>
+  <section class="uart-plan-offer"><h3>Пакети доступу</h3><p>Можна придбати пакет уже зараз — не потрібно чекати завершення trial або поточного доступу.</p><?php echo class_exists('UA_Reels_Trainer_Client_Billing')?UA_Reels_Trainer_Client_Billing::instance()->render_plans():''; ?></section>
   <?php endif; ?>
   <?php echo class_exists('UA_Reels_Trainer_Partners') ? UA_Reels_Trainer_Partners::instance()->dashboard_html() : ''; ?>
   <?php return ob_get_clean();
