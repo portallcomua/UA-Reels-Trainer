@@ -216,6 +216,7 @@ final class UA_Reels_Trainer_Partners {
   foreach((array)$entries as $entry){
    $key='reversal:'.$order_id.':'.$entry->partner_id;
    if($wpdb->get_var($wpdb->prepare("SELECT id FROM $t WHERE entry_key=%s",$key)))continue;
+   if($entry->entry_key==='commission:'.$order_id&&$wpdb->get_var($wpdb->prepare("SELECT id FROM $t WHERE entry_key=%s",'reversal:'.$order_id)))continue;
    $this->add_entry(array('partner_id'=>$entry->partner_id,'referred_user_id'=>$entry->referred_user_id,'order_id'=>$order_id,'wallet'=>$entry->wallet,'entry_type'=>'reversal','amount'=>-1*(float)$entry->amount,'currency'=>$entry->currency,'status'=>'available','entry_key'=>$key,'description'=>'Commission reversal after refund or chargeback'));
   }
  }
