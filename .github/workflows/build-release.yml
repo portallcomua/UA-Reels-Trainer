@@ -26,6 +26,8 @@ jobs:
           sed -i "s/define( 'UA_REELS_TRAINER_EDITION', 'free' )/define( 'UA_REELS_TRAINER_EDITION', 'pro' )/" dist/pro/ua-reels-trainer/ua-reels-trainer.php
           cd dist/free && zip -qr ../ua-reels-trainer-free.zip ua-reels-trainer
           cd ../pro && zip -qr ../ua-reels-trainer-pro.zip ua-reels-trainer
+          unzip -t ../ua-reels-trainer-free.zip
+          unzip -t ../ua-reels-trainer-pro.zip
       - uses: actions/upload-artifact@v4
         with:
           name: ua-reels-trainer-packages
