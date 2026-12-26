@@ -122,7 +122,7 @@ final class UA_Reels_Trainer_Reader {
    $text=sanitize_textarea_field($s['text']??'');if($text==='')continue;
    $public[$key]=array('title'=>sanitize_text_field($s['title']??$key),'theme'=>sanitize_key($s['theme']??'city'),'description'=>sanitize_text_field($s['description']??''),'text'=>$text);
   }
-  wp_localize_script('uart-reader','UARtReader',array('scenes'=>$public,'labels'=>array('play'=>'Прослухати','pause'=>'Пауза','stop'=>'Зупинити')));
+  wp_localize_script('uart-reader','UARtReader',array('scenes'=>$public,'startScene'=>sanitize_key(wp_unslash($_GET['uart_scene']??'')),'labels'=>array('play'=>'Прослухати','pause'=>'Пауза','stop'=>'Зупинити')));
   ob_start(); ?>
   <?php if(!$has_access): ?>
   <div class="uart-reader-locked">
