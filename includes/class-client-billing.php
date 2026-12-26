@@ -24,7 +24,7 @@ final class UA_Reels_Trainer_Client_Billing {
   if(!get_option(self::OPTION)) add_option(self::OPTION,self::defaults(),'','no');
  }
  public static function defaults(){ return array(
-  'trial_days'=>30,
+  'trial_days'=>5,
   'plans'=>array(
    'month'=>array('enabled'=>1,'name'=>'UA Reels Trainer 1 Month','duration_months'=>1,'amount'=>'3.00','currency'=>'USD','freemius_plan_id'=>'','checkout_url'=>''),
    'six_months'=>array('enabled'=>1,'name'=>'UA Reels Trainer 6 Months','duration_months'=>6,'amount'=>'15.00','currency'=>'USD','freemius_plan_id'=>'','checkout_url'=>''),
@@ -85,7 +85,7 @@ final class UA_Reels_Trainer_Client_Billing {
    }
    echo '</tr>';
   }
-  echo '</tbody></table><p>Пробний доступ: <strong>30 днів</strong>. Запускається один раз для облікового запису.</p>';
+  echo '</tbody></table><p><label>Тривалість безкоштовного trial (днів)<br><input type="number" min="1" max="30" name="trial_days" value="'.absint($s['trial_days']).'" class="small-text"></label><br><small>Trial починається після підтвердження email і надається один раз на обліковий запис.</small></p>';
   submit_button('Зберегти тарифи');echo '</form>';
  }
  private function providers($s){
@@ -103,7 +103,7 @@ final class UA_Reels_Trainer_Client_Billing {
   if(!current_user_can('manage_options')) wp_die('Forbidden',403); check_admin_referer('uart_billing_save');
   $s=$this->s(); $section=sanitize_key($_POST['section']??'');
   if($section==='plans'){
-   $s['trial_days']=30;
+   $s['trial_days']=min(30,max(1,absint($_POST['trial_days']??5)));
    foreach(array('month','six_months','twelve_months','lifetime') as $key){
     $p=wp_unslash($_POST['plans'][$key]??array());
     $s['plans'][$key]['enabled']=empty($p['enabled'])?0:1;
