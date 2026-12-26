@@ -7,6 +7,8 @@ final class UA_Reels_Trainer_Reader {
  private function __construct(){
   add_action('init',array($this,'verify_email_link'),1);
   add_action('user_register',array($this,'send_verification_email'),20,1);
+  add_action('init',array($this,'schedule_reminders'),5);
+  add_action('uart_daily_learner_reminders',array($this,'send_learner_reminders'));
   add_action('init',array($this,'replace_shortcode'),99);
   add_action('admin_menu',array($this,'admin_menu'),30);
   add_action('admin_post_uart_save_stories',array($this,'save_stories'));
@@ -37,6 +39,37 @@ final class UA_Reels_Trainer_Reader {
    wp_safe_redirect(add_query_arg('email_verified','1',home_url('/')));exit;
   }
   wp_die('Посилання підтвердження недійсне або вже використане.', 'UA Reels Trainer', array('response'=>400));
+ }
+ public function schedule_reminders(){
+  if(!wp_next_scheduled('uart_daily_learner_reminders'))wp_schedule_event(time()+HOUR_IN_SECONDS,'daily','uart_daily_learner_reminders');
+ }
+ public function send_learner_reminders(){
+  $users=get_users(array('number'=>500,'fields'=>array('ID','user_email')));
+  foreach($users as $user){
+   $uid=(int)$user->ID;$email=$user->user_email;if(!$email||get_user_meta($uid,'_uart_email_verified',true)==='0')continue;
+   $paid=get_user_meta($uid,'_ua_reels_client_access',true);
+   if(is_array($paid)&&!empty($paid['lifetime']))continue;
+   if(is_array($paid)&&!empty($paid['expires'])){
+    $expiry=(int)$paid['expires'];$key=(string)$expiry;
+    if($expiry>time()&&$expiry-time()<=3*DAY_IN_SECONDS&&get_user_meta($uid,'_uart_paid_reminder_sent',true)!==$key){
+     wp_mail($email,'Твій доступ UA Reels Trainer скоро завершиться',"Нагадуємо: доступ завершується ".wp_date('d.m.Y',$expiry).". Обери наступний пакет, щоб продовжити навчання: ".home_url('/'));
+     update_user_meta($uid,'_uart_paid_reminder_sent',$key);
+    }elseif($expiry<=time()&&get_user_meta($uid,'_uart_paid_expired_notice_sent',true)!==$key){
+     wp_mail($email,'Термін доступу UA Reels Trainer завершився',"Твій доступ завершився. Акаунт і прогрес збережені. Обери новий пакет, щоб продовжити: ".home_url('/'));
+     update_user_meta($uid,'_uart_paid_expired_notice_sent',$key);
+    }
+    continue;
+   }
+   $start=(int)get_user_meta($uid,'_ua_reels_trial_started',true);if(!$start)continue;
+   $expiry=$start+30*DAY_IN_SECONDS;$key=(string)$expiry;
+   if($expiry>time()&&$expiry-time()<=3*DAY_IN_SECONDS&&get_user_meta($uid,'_uart_trial_reminder_sent',true)!==$key){
+    wp_mail($email,'Твій trial UA Reels Trainer скоро завершиться',"Нагадуємо: 30-денний пробний доступ завершується ".wp_date('d.m.Y',$expiry).". Обери пакет у тренажері, щоб не переривати навчання: ".home_url('/'));
+    update_user_meta($uid,'_uart_trial_reminder_sent',$key);
+   }elseif($expiry<=time()&&get_user_meta($uid,'_uart_trial_expired_notice_sent',true)!==$key){
+    wp_mail($email,'Твій trial UA Reels Trainer завершився',"Пробний період завершився. Акаунт і прогрес збережені. Обери пакет, щоб продовжити навчання: ".home_url('/'));
+    update_user_meta($uid,'_uart_trial_expired_notice_sent',$key);
+   }
+  }
  }
  public function replace_shortcode(){
   remove_shortcode('ua_reels_trainer');
