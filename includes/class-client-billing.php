@@ -44,6 +44,7 @@ final class UA_Reels_Trainer_Client_Billing {
    foreach($defaults['plans'] as $key=>$plan)$out['plans'][$key]=wp_parse_args($v['plans'][$key]??array(),$plan);
   }
   $out['freemius']=wp_parse_args($v['freemius']??array(),$defaults['freemius']);
+  $out['trial_days']=5;
   return $out;
  }
  private function __construct(){
