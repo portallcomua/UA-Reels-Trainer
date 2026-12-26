@@ -331,16 +331,19 @@ final class UA_Reels_Trainer_Partners {
  public function request_payout() {
   if (!is_user_logged_in()) wp_die('Login required',401);
   check_admin_referer('uart_partner_payout');
-  $uid=get_current_user_id(); $amount=round((float)($_POST['amount']??0),2);
-  $email=sanitize_email(wp_unslash($_POST['paypal_email']??''));
-  if (!$email || $amount<self::MIN_PAYOUT || $amount>$this->balance($uid,'cash','USD')+0.0001) wp_die('Invalid payout request',400);
-  global $wpdb;
-  $key='payout-reserve:'.wp_generate_uuid4();
-  $entry=$this->add_entry(array('partner_id'=>$uid,'wallet'=>'cash','entry_type'=>'payout_reserve','amount'=>-$amount,'currency'=>'USD','status'=>'reserved','entry_key'=>$key,'description'=>'Reserved for payout request'));
-  if (!$entry) wp_die('Could not reserve balance',500);
-  $saved=$wpdb->insert($this->payouts_table(),array('partner_id'=>$uid,'amount'=>$amount,'currency'=>'USD','paypal_email'=>$email,'status'=>'pending','ledger_entry_id'=>$entry,'admin_note'=>'','created_at'=>gmdate('Y-m-d H:i:s'),'updated_at'=>gmdate('Y-m-d H:i:s')));
+  $uid=get_current_user_id();$amount=round((float)($_POST['amount']??0),2);
+  $name=sanitize_text_field(wp_unslash($_POST['payout_name']??''));$card=preg_replace('/[^0-9]/','',(string)wp_unslash($_POST['payout_card']??''));
+  $settings=$this->settings();$minimum=(float)$settings['payout_minimum'];$terms=(string)$settings['terms_version'];
+  if(get_user_meta($uid,'_uart_partner_terms_version',true)!==$terms||!$name||strlen($card)<12||strlen($card)>19||$amount<$minimum||$amount>$this->balance($uid,'cash','USD')+0.0001)wp_die('Payout details, accepted terms, amount or available balance are invalid.',400);
+  if(!function_exists('openssl_encrypt'))wp_die('Secure payout storage requires OpenSSL.',500);
+  $name_enc=$this->encrypt_payout_value($name);$card_enc=$this->encrypt_payout_value($card);
+  if(!$name_enc||!$card_enc)wp_die('Could not securely store payout details.',500);
+  global $wpdb;$key='payout-reserve:'.wp_generate_uuid4();
+  $entry=$this->add_entry(array('partner_id'=>$uid,'wallet'=>'cash','entry_type'=>'payout_reserve','amount'=>-$amount,'currency'=>'USD','status'=>'reserved','entry_key'=>$key,'description'=>'Reserved for bank card payout'));
+  if(!$entry)wp_die('Could not reserve balance',500);
+  $saved=$wpdb->insert($this->payouts_table(),array('partner_id'=>$uid,'amount'=>$amount,'currency'=>'USD','paypal_email'=>'','payout_name_enc'=>$name_enc,'payout_card_enc'=>$card_enc,'payment_method'=>'bank_card','status'=>'pending','ledger_entry_id'=>$entry,'admin_note'=>'','created_at'=>gmdate('Y-m-d H:i:s'),'updated_at'=>gmdate('Y-m-d H:i:s')));
   if(!$saved){$wpdb->update($this->ledger_table(),array('status'=>'cancelled'),array('id'=>$entry));wp_die('Could not save payout request',500);}
-  wp_safe_redirect(wp_get_referer() ?: home_url('/')); exit;
+  wp_safe_redirect(wp_get_referer() ?: home_url('/'));exit;
  }
 
  public function admin_menu() {
