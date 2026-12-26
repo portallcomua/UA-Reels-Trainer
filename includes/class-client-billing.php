@@ -171,7 +171,7 @@ final class UA_Reels_Trainer_Client_Billing {
   global $wpdb;$t=$this->table();$r=$wpdb->get_row($wpdb->prepare("SELECT * FROM $t WHERE order_id=%s",$p['order_id']));
   if(!$r)return new WP_Error('unknown_order','Order not found',array('status'=>404));
   $status=sanitize_key($p['status']??'unknown');$wpdb->update($t,array('status'=>$status,'provider_ref'=>sanitize_text_field($p['payment_id']??''),'raw_payload'=>wp_json_encode($p),'updated_at'=>gmdate('Y-m-d H:i:s')),array('order_id'=>$p['order_id']));
-  if(in_array($status,array('success','sandbox'),true)&&abs((float)$r->amount-(float)($p['amount']??0))<0.001&&strtoupper($r->currency)===strtoupper((string)($p['currency']??''))&&$r->status!=='paid'){
+  if($status==='success'&&abs((float)$r->amount-(float)($p['amount']??0))<0.001&&strtoupper($r->currency)===strtoupper((string)($p['currency']??''))&&$r->status!=='paid'){
    $wpdb->update($t,array('status'=>'paid'),array('order_id'=>$p['order_id']));$this->access((int)$r->user_id,$r->plan_key,'liqpay');
   }return rest_ensure_response(array('ok'=>true));
  }
@@ -190,7 +190,7 @@ final class UA_Reels_Trainer_Client_Billing {
  }
  public function export_xlsx(){
   if(!current_user_can('manage_options'))wp_die('Forbidden',403);check_admin_referer('uart_billing_export_xlsx');
-  if(!class_exists('ZipArchive')){$this->export_csv();return;}
+  if(!class_exists('ZipArchive')){$_REQUEST['_wpnonce']=wp_create_nonce('uart_billing_export');$this->export_csv();return;}
   global $wpdb;$rows=$wpdb->get_results('SELECT * FROM '.$this->table().' ORDER BY id ASC',ARRAY_A);
   $headers=array('ID','Order ID','User ID','Email','Plan','Provider','Amount','Currency','Status','Provider Ref','Created UTC','Updated UTC','Payload');
   $xmlRows='';$all=array_merge(array($headers),array_map('array_values',$rows));
