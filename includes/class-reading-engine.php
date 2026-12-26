@@ -104,7 +104,7 @@ final class UA_Reels_Trainer_Reader {
   if($this->paid_access($uid))return true;
   $start=(int)get_user_meta($uid,'_ua_reels_trial_started',true);
   if(!$start){if(get_user_meta($uid,'_ua_reels_trial_used',true))return false;$start=time();update_user_meta($uid,'_ua_reels_trial_started',$start);update_user_meta($uid,'_ua_reels_trial_used',1);}
-  $settings=get_option('uart_client_billing',array());$days=isset($settings['trial_days'])?min(30,max(1,absint($settings['trial_days']))):5;
+  $settings=get_option('uart_client_billing',array());$days=5;
   return $days>0&&(time()-$start)<$days*DAY_IN_SECONDS;
  }
  public function shortcode(){
