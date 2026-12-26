@@ -1,0 +1,32 @@
+name: Build UA Reels Trainer
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate PHP and JavaScript
+        run: |
+          find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l
+          node --check assets/reader.js
+          node --check assets/trainer.js
+      - name: Build FREE and PRO archives
+        run: |
+          mkdir -p dist/free dist/pro
+          rsync -a --exclude='.git' --exclude='dist' ./ dist/free/ua-reels-trainer/
+          rsync -a --exclude='.git' --exclude='dist' ./ dist/pro/ua-reels-trainer/
+          sed -i "s/define( 'UA_REELS_TRAINER_EDITION', 'free' );/define( 'UA_REELS_TRAINER_EDITION', 'pro' );/" dist/pro/ua-reels-trainer/ua-reels-trainer.php
+          cd dist/free && zip -qr ../../ua-reels-trainer-free.zip ua-reels-trainer
+          cd ../../dist/pro && zip -qr ../../ua-reels-trainer-pro.zip ua-reels-trainer
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ua-reels-trainer-1.3.0
+          path: |
+            ua-reels-trainer-free.zip
+            ua-reels-trainer-pro.zip
+          if-no-files-found: error
