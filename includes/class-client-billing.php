@@ -158,11 +158,20 @@ final class UA_Reels_Trainer_Client_Billing {
   $p=json_decode($raw,true);if(!is_array($p))return new WP_Error('bad_payload','Invalid JSON',array('status'=>400));
   $type=strtolower((string)$this->recursive($p,array('type','event')));$pid=(string)$this->recursive($p,array('product_id'));
   if($pid&&$pid!==(string)$s['freemius']['product_id'])return new WP_Error('wrong_product','Wrong product',array('status'=>400));
+  if(strpos($type,'refund')!==false||strpos($type,'dispute.lost')!==false){
+   $refund_ref=(string)$this->recursive($p,array('payment_id','original_payment_id','transaction_id','id'));
+   global $wpdb;$refunded=$refund_ref?$wpdb->get_row($wpdb->prepare("SELECT * FROM ".$this->table()." WHERE provider='freemius' AND provider_ref=%s",$refund_ref)):null;
+   if($refunded&&$refunded->status==='paid'){
+    $wpdb->update($this->table(),array('status'=>'refunded','updated_at'=>gmdate('Y-m-d H:i:s')),array('order_id'=>$refunded->order_id));
+    do_action('uart_payment_refunded',$refunded->order_id,$refunded->user_id);
+    update_user_meta((int)$refunded->user_id,'_ua_reels_client_access',array('status'=>'expired','expires'=>time(),'lifetime'=>false,'updated'=>time(),'source'=>'freemius_refund'));
+   }
+   return rest_ensure_response(array('ok'=>true,'refunded'=>(bool)$refunded));
+  }
   $planid=(string)$this->recursive($p,array('plan_id'));$key='';
   foreach($s['plans'] as $k=>$v)if($planid&&(string)($v['freemius_plan_id']??'')===$planid)$key=$k;
   $email=sanitize_email($this->recursive($p,array('email','user_email')));$u=$email?get_user_by('email',$email):false;
   if(!$u||!$key)return new WP_Error('mapping_missing','User email or plan ID was not matched',array('status'=>422));
-  if(strpos($type,'refund')!==false||strpos($type,'dispute.lost')!==false){$refund_ref=(string)$this->recursive($p,array('payment_id','original_payment_id','transaction_id'));global $wpdb;$refunded=$refund_ref?$wpdb->get_row($wpdb->prepare("SELECT * FROM ".$this->table()." WHERE provider='freemius' AND provider_ref=%s",$refund_ref)):null;if($refunded){$wpdb->update($this->table(),array('status'=>'refunded','updated_at'=>gmdate('Y-m-d H:i:s')),array('order_id'=>$refunded->order_id));do_action('uart_payment_refunded',$refunded->order_id,$refunded->user_id);}update_user_meta($u->ID,'_ua_reels_client_access',array('status'=>'expired','expires'=>time(),'lifetime'=>false,'updated'=>time(),'source'=>'freemius'));return rest_ensure_response(array('ok'=>true,'revoked'=>true));}
   if(strpos($type,'cancel')!==false){$a=get_user_meta($u->ID,'_ua_reels_client_access',true);if(is_array($a)){$a['cancelled']=true;update_user_meta($u->ID,'_ua_reels_client_access',$a);}return rest_ensure_response(array('ok'=>true,'cancelled'=>true));}
   if($type!=='payment.created')return rest_ensure_response(array('ok'=>true,'ignored'=>$type));
   $eid=(string)$this->recursive($p,array('id','event_id','payment_id'));$oid='fs-'.($eid?:hash('sha256',$raw));
