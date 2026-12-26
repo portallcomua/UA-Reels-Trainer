@@ -66,6 +66,7 @@ final class UA_Reels_Trainer_Assessment {
   $direction=sanitize_key($_POST['direction']??'uk-en');$scene=sanitize_key($_POST['scene']??'');
   $event=sanitize_key($_POST['event']??'opened');
   if(!in_array($direction,array('uk-en','en-uk'),true)||!$scene||!in_array($event,array('opened','completed'),true))wp_send_json_error(array('message'=>'Некоректні дані.'),400);
+  if(!class_exists('UA_Reels_Trainer_Reader')||UA_Reels_Trainer_Reader::instance()->available_story_text($uid,$direction,$scene)===false)wp_send_json_error(array('message'=>'Ця тема недоступна для поточного тарифу.'),403);
   $all=get_user_meta($uid,'_uart_learning_progress',true);if(!is_array($all))$all=array();
   if(empty($all[$direction])||!is_array($all[$direction]))$all[$direction]=array();
   if(empty($all[$direction][$scene])||!is_array($all[$direction][$scene]))$all[$direction][$scene]=array('opened_at'=>time(),'completed_at'=>0,'opens'=>0);
@@ -80,6 +81,8 @@ final class UA_Reels_Trainer_Assessment {
   $direction=sanitize_key($_POST['direction']??'uk-en');$scene=sanitize_key($_POST['scene']??'');
   $story=sanitize_textarea_field(wp_unslash($_POST['story']??''));$answer=sanitize_textarea_field(wp_unslash($_POST['answer']??''));
   if(!in_array($direction,array('uk-en','en-uk'),true)||!$scene||strlen($story)<30||strlen($answer)<20||strlen($answer)>24000)wp_send_json_error(array('message'=>'Додай змістовний переказ уроку текстом або через диктування.'),400);
+  $expected=class_exists('UA_Reels_Trainer_Reader')?UA_Reels_Trainer_Reader::instance()->available_story_text($uid,$direction,$scene):false;
+  if($expected===false||!hash_equals(hash('sha256',$expected),hash('sha256',$story)))wp_send_json_error(array('message'=>'Ця тема недоступна або текст уроку не збігається.'),403);
   $s=wp_parse_args(get_option(self::OPTION,array()),self::defaults());
   if(empty($s['enabled'])||empty($s['api_key'])||empty($s['endpoint'])||empty($s['model']))wp_send_json_error(array('message'=>'AI-перевірка ще не налаштована адміністратором. Текст відповіді не оцінювався.'),503);
   $answer_language=$direction==='uk-en'?'Ukrainian':'English';
