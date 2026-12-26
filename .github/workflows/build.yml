@@ -15,6 +15,9 @@ jobs:
           find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l
           node --check assets/reader.js
           node --check assets/trainer.js
+          grep -q "Version: 1.6.0" ua-reels-trainer.php
+          test -f includes/class-assessment.php
+          test -f includes/default-stories-en-uk.php
       - name: Build FREE and PRO archives
         run: |
           mkdir -p dist/free dist/pro
@@ -23,9 +26,11 @@ jobs:
           sed -i "s/define( 'UA_REELS_TRAINER_EDITION', 'free' );/define( 'UA_REELS_TRAINER_EDITION', 'pro' );/" dist/pro/ua-reels-trainer/ua-reels-trainer.php
           cd dist/free && zip -qr ../../ua-reels-trainer-free.zip ua-reels-trainer
           cd ../../dist/pro && zip -qr ../../ua-reels-trainer-pro.zip ua-reels-trainer
+          unzip -t ../../ua-reels-trainer-free.zip
+          unzip -t ../../ua-reels-trainer-pro.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: ua-reels-trainer-1.5.1
+          name: ua-reels-trainer-1.6.0
           path: |
             ua-reels-trainer-free.zip
             ua-reels-trainer-pro.zip
