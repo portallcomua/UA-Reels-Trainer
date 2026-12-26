@@ -178,14 +178,26 @@ final class UA_Reels_Trainer_Client_Billing {
   $p=json_decode(base64_decode($data),true);if(!is_array($p)||empty($p['order_id']))return new WP_Error('bad_data','Invalid callback',array('status'=>400));
   global $wpdb;$t=$this->table();$r=$wpdb->get_row($wpdb->prepare("SELECT * FROM $t WHERE order_id=%s",$p['order_id']));
   if(!$r)return new WP_Error('unknown_order','Order not found',array('status'=>404));
-  $status=sanitize_key($p['status']??'unknown');$wpdb->update($t,array('status'=>$status,'provider_ref'=>sanitize_text_field($p['payment_id']??''),'raw_payload'=>wp_json_encode($p),'updated_at'=>gmdate('Y-m-d H:i:s')),array('order_id'=>$p['order_id']));
-  if($status==='success'&&abs((float)$r->amount-(float)($p['amount']??0))<0.001&&strtoupper($r->currency)===strtoupper((string)($p['currency']??''))&&$r->status!=='paid'){
-   $wpdb->update($t,array('status'=>'paid'),array('order_id'=>$p['order_id']));$this->access((int)$r->user_id,$r->plan_key,'liqpay');
+  $status=sanitize_key($p['status']??'unknown');
+  $provider_ref=sanitize_text_field($p['payment_id']??'');
+  if($status==='success'){
+   if(abs((float)$r->amount-(float)($p['amount']??0))>=0.001||strtoupper($r->currency)!==strtoupper((string)($p['currency']??'')))return new WP_Error('payment_mismatch','Payment amount or currency does not match the order',array('status'=>400));
+   if($r->status==='paid')return rest_ensure_response(array('ok'=>true,'duplicate'=>true));
+   $wpdb->update($t,array('status'=>'paid','provider_ref'=>$provider_ref,'raw_payload'=>wp_json_encode($p),'updated_at'=>gmdate('Y-m-d H:i:s')),array('order_id'=>$p['order_id']));
+   $this->access((int)$r->user_id,$r->plan_key,'liqpay');
    if((float)($r->discount_amount??0)>0&&class_exists('UA_Reels_Trainer_Partners'))UA_Reels_Trainer_Partners::instance()->settle_discount($r->order_id);
    do_action('uart_payment_confirmed',(int)$r->user_id,(float)$r->amount,$r->currency,$r->order_id,$r->plan_key,'liqpay');
+   return rest_ensure_response(array('ok'=>true));
   }
-  if(in_array($status,array('reversed','refund','refunded'),true)&&$r->status==='paid'){do_action('uart_payment_refunded',$r->order_id,(int)$r->user_id);if((float)($r->discount_amount??0)>0&&class_exists('UA_Reels_Trainer_Partners'))UA_Reels_Trainer_Partners::instance()->refund_discount((int)$r->user_id,(float)$r->discount_amount,$r->currency,$r->order_id);update_user_meta((int)$r->user_id,'_ua_reels_client_access',array('status'=>'expired','expires'=>time(),'lifetime'=>false,'updated'=>time(),'source'=>'liqpay_refund'));}
-  elseif(in_array($status,array('failure','error','cancelled','expired'),true)&&$r->status!=='paid'&&class_exists('UA_Reels_Trainer_Partners')){UA_Reels_Trainer_Partners::instance()->release_discount($r->order_id);}
+  if($r->status==='paid'&&!in_array($status,array('reversed','refund','refunded'),true))return rest_ensure_response(array('ok'=>true,'ignored'=>true));
+  $wpdb->update($t,array('status'=>$status,'provider_ref'=>$provider_ref,'raw_payload'=>wp_json_encode($p),'updated_at'=>gmdate('Y-m-d H:i:s')),array('order_id'=>$p['order_id']));
+  if(in_array($status,array('reversed','refund','refunded'),true)&&$r->status==='paid'){
+   do_action('uart_payment_refunded',$r->order_id,(int)$r->user_id);
+   if((float)($r->discount_amount??0)>0&&class_exists('UA_Reels_Trainer_Partners'))UA_Reels_Trainer_Partners::instance()->refund_discount((int)$r->user_id,(float)$r->discount_amount,$r->currency,$r->order_id);
+   update_user_meta((int)$r->user_id,'_ua_reels_client_access',array('status'=>'expired','expires'=>time(),'lifetime'=>false,'updated'=>time(),'source'=>'liqpay_refund'));
+  } elseif(in_array($status,array('failure','error','cancelled','expired'),true)&&class_exists('UA_Reels_Trainer_Partners')) {
+   UA_Reels_Trainer_Partners::instance()->release_discount($r->order_id);
+  }
   return rest_ensure_response(array('ok'=>true));
  }
  private function students(){
