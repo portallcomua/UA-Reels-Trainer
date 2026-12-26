@@ -67,7 +67,7 @@ final class UA_Reels_Trainer_Reader {
      wp_mail($email,'Твій доступ UA Reels Trainer скоро завершиться',"Нагадуємо: доступ завершується ".wp_date('d.m.Y',$expiry).". Обери наступний пакет, щоб продовжити навчання: ". $this->trainer_url());
      update_user_meta($uid,'_uart_paid_reminder_sent',$key);
     }elseif($expiry<=time()&&get_user_meta($uid,'_uart_paid_expired_notice_sent',true)!==$key){
-     wp_mail($email,'Термін доступу UA Reels Trainer завершився',"Твій доступ завершився. Акаунт і прогрес збережені. Обери новий пакет, щоб продовжити: ".home_url('/'));
+     wp_mail($email,'Термін доступу UA Reels Trainer завершився',"Твій доступ завершився. Акаунт і прогрес збережені. Обери новий пакет, щоб продовжити: ". $this->trainer_url());
      update_user_meta($uid,'_uart_paid_expired_notice_sent',$key);
     }
     continue;
@@ -75,10 +75,10 @@ final class UA_Reels_Trainer_Reader {
    $start=(int)get_user_meta($uid,'_ua_reels_trial_started',true);if(!$start)continue;
    $billing=get_option('uart_client_billing',array());$trial_days=min(30,max(1,absint($billing['trial_days']??5)));$expiry=$start+$trial_days*DAY_IN_SECONDS;$key=(string)$expiry;
    if($expiry>time()&&$expiry-time()<=3*DAY_IN_SECONDS&&get_user_meta($uid,'_uart_trial_reminder_sent',true)!==$key){
-    wp_mail($email,'Твій trial UA Reels Trainer скоро завершиться',"Нагадуємо: ".$trial_days."-денний пробний доступ завершується ".wp_date('d.m.Y',$expiry).". Обери пакет у тренажері, щоб не переривати навчання: ".home_url('/'));
+    wp_mail($email,'Твій trial UA Reels Trainer скоро завершиться',"Нагадуємо: ".$trial_days."-денний пробний доступ завершується ".wp_date('d.m.Y',$expiry).". Обери пакет у тренажері, щоб не переривати навчання: ". $this->trainer_url());
     update_user_meta($uid,'_uart_trial_reminder_sent',$key);
    }elseif($expiry<=time()&&get_user_meta($uid,'_uart_trial_expired_notice_sent',true)!==$key){
-    wp_mail($email,'Твій trial UA Reels Trainer завершився',"Пробний період завершився. Акаунт і прогрес збережені. Обери пакет, щоб продовжити навчання: ".home_url('/'));
+    wp_mail($email,'Твій trial UA Reels Trainer завершився',"Пробний період завершився. Акаунт і прогрес збережені. Обери пакет, щоб продовжити навчання: ". $this->trainer_url());
     update_user_meta($uid,'_uart_trial_expired_notice_sent',$key);
    }
   }
