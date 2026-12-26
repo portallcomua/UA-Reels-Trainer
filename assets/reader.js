@@ -120,6 +120,7 @@ function init(root){
  }
  localize();
  const authGate=root.querySelector('.uart-auth-gate');if(authGate){authGate.addEventListener('click',e=>{if(e.target===authGate||e.target.closest('.uart-auth-close'))authGate.hidden=true;});}
+ const expiredPlans=root.querySelector('.uart-expired-plans');if(expiredPlans)expiredPlans.addEventListener('click',()=>{const gate=root.querySelector('.uart-auth-gate');if(gate)gate.hidden=true;});
  const assessGate=root.querySelector('.uart-assessment-gate');if(assessGate)assessGate.addEventListener('click',()=>{if(d.guest)showAuthGate();});
  list.addEventListener('click',e=>{
   const word=e.target.closest('.uart-english-word');
