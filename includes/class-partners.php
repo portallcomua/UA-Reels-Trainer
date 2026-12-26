@@ -66,6 +66,7 @@ final class UA_Reels_Trainer_Partners {
  private function __construct() {
   if (get_option('uart_partner_db_version') !== self::DB_VERSION) self::activate();
   add_action('init', array($this, 'capture_referral'), 1);
+  add_action('uart_partner_cleanup_reservations', array($this, 'cleanup_reservations'));
   add_action('user_register', array($this, 'attach_referral'), 20, 1);
   add_action('uart_payment_confirmed', array($this, 'payment_confirmed'), 10, 6);
   add_action('uart_payment_refunded', array($this, 'payment_refunded'), 10, 2);
@@ -76,6 +77,7 @@ final class UA_Reels_Trainer_Partners {
   add_action('admin_post_uart_partner_payout_decision', array($this, 'payout_decision'));
   add_action('admin_post_uart_partner_export', array($this, 'export_csv'));
   add_shortcode('uart_partner_dashboard', array($this, 'shortcode'));
+  if (!wp_next_scheduled('uart_partner_cleanup_reservations')) wp_schedule_event(time()+HOUR_IN_SECONDS, 'daily', 'uart_partner_cleanup_reservations');
  }
 
  private function ledger_table() { global $wpdb; return $wpdb->prefix . 'uart_partner_ledger'; }
@@ -107,7 +109,7 @@ final class UA_Reels_Trainer_Partners {
   if (isset($settings['attribution_days'])) $days = min(90, max(1, absint($settings['attribution_days'])));
   $secure = is_ssl();
   if (PHP_VERSION_ID >= 70300) {
-   setcookie('uart_ref', $code, array('expires'=>time()+$days*DAY_IN_SECONDS,'path'=>COOKIEPATH ?: '/','domain'=>COOKIE_DOMAIN,'secure'=>$secure,'httponly'=>true,'samesite'=>'Lax'));
+   setcookie('uart_ref', $code, array('expires'=>time()+$days*DAY_IN_SECONDS,'path'=>COOKIEPATH ?: '/','domain'=>(defined('COOKIE_DOMAIN') && COOKIE_DOMAIN) ? COOKIE_DOMAIN : '','secure'=>$secure,'httponly'=>true,'samesite'=>'Lax'));
   } else {
    setcookie('uart_ref', $code, time()+$days*DAY_IN_SECONDS, COOKIEPATH ?: '/', COOKIE_DOMAIN, $secure, true);
   }
@@ -243,6 +245,7 @@ final class UA_Reels_Trainer_Partners {
   <section class="uart-partner-panel" style="margin:28px 0;padding:20px;border:1px solid #d9e2ec;border-radius:16px;background:#fff;color:#172033">
    <h3 style="margin-top:0">Партнерська програма</h3>
    <p>Запрошуйте друзів і отримуйте <strong><?php echo esc_html(self::RATE); ?>%</strong> з кожної підтвердженої оплати.</p>
+   <p><small>Бонусний баланс автоматично застосовується до LiqPay checkout. Зовнішні Freemius checkout-посилання не підтримують списання внутрішніх бонусів.</small></p>
    <label style="display:block;font-weight:600;margin:12px 0 6px">Ваше персональне посилання</label>
    <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="uart-ref-link" readonly value="<?php echo esc_attr($url); ?>" style="flex:1;min-width:220px;padding:10px;border:1px solid #ccd5df;border-radius:8px"><button type="button" class="uart-button" onclick="var x=document.getElementById('uart-ref-link');x.select();if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(x.value)}else{document.execCommand('copy')}this.textContent='Скопійовано';">Скопіювати</button></div>
    <div style="display:flex;gap:12px;flex-wrap:wrap;margin:16px 0">
@@ -350,6 +353,13 @@ final class UA_Reels_Trainer_Partners {
   $wpdb->update($pt,array('status'=>$decision,'updated_at'=>gmdate('Y-m-d H:i:s')),array('id'=>$id));
   $wpdb->update($lt,array('status'=>$decision==='paid'?'paid':'cancelled','updated_at'=>gmdate('Y-m-d H:i:s')),array('id'=>(int)$r->ledger_entry_id));
   wp_safe_redirect(admin_url('admin.php?page=uart-partners')); exit;
+ }
+
+
+ public function cleanup_reservations() {
+  global $wpdb;
+  $cutoff=gmdate('Y-m-d H:i:s',time()-7*DAY_IN_SECONDS);
+  $wpdb->query($wpdb->prepare("UPDATE ".$this->ledger_table()." SET status='cancelled',updated_at=%s WHERE entry_type='discount_reserve' AND status='reserved' AND created_at<%s",gmdate('Y-m-d H:i:s'),$cutoff));
  }
 
  public function export_csv() {
