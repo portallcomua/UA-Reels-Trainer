@@ -25,7 +25,7 @@ jobs:
           cd ../../dist/pro && zip -qr ../../ua-reels-trainer-pro.zip ua-reels-trainer
       - uses: actions/upload-artifact@v4
         with:
-          name: ua-reels-trainer-1.4.0
+          name: ua-reels-trainer-1.5.1
           path: |
             ua-reels-trainer-free.zip
             ua-reels-trainer-pro.zip
