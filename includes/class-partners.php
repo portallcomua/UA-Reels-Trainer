@@ -156,7 +156,7 @@ final class UA_Reels_Trainer_Partners {
   $order_id = sanitize_text_field((string)$order_id);
   if (!$partner_id || $partner_id === $buyer_id || $amount <= 0 || !$order_id || !$currency) return;
   $mode = get_user_meta($partner_id, '_uart_partner_reward_mode', true);
-  $wallet = $mode === 'discount' ? 'discount' : 'cash';
+  $wallet = 'discount';
   $commission = round($amount * self::RATE / 100, 2);
   if ($commission <= 0) return;
   $this->add_entry(array(
@@ -233,7 +233,7 @@ final class UA_Reels_Trainer_Partners {
   $code = $this->referral_code($uid);
   $url = add_query_arg('ref', rawurlencode($code), home_url('/'));
   $mode = get_user_meta($uid, '_uart_partner_reward_mode', true);
-  if (!in_array($mode, array('cash','discount'), true)) $mode = 'cash';
+  if (!in_array($mode, array('cash','discount'), true)) $mode = 'discount';
   $cash = $this->balance($uid, 'cash', 'USD');
   $discount = $this->balance($uid, 'discount', 'USD');
   $q = new WP_User_Query(array('meta_key'=>'_uart_referrer_id','meta_value'=>$uid,'count_total'=>true,'fields'=>'ID','number'=>1));
@@ -244,37 +244,15 @@ final class UA_Reels_Trainer_Partners {
   ob_start(); ?>
   <section class="uart-partner-panel" style="margin:28px 0;padding:20px;border:1px solid #d9e2ec;border-radius:16px;background:#fff;color:#172033">
    <h3 style="margin-top:0">Партнерська програма</h3>
-   <p>Запрошуйте друзів і отримуйте <strong><?php echo esc_html(self::RATE); ?>%</strong> з кожної підтвердженої оплати.</p>
-   <p><small>Бонусний баланс автоматично застосовується до LiqPay checkout. Зовнішні Freemius checkout-посилання не підтримують списання внутрішніх бонусів.</small></p>
+   <p>Запрошуйте друзів і отримуйте <strong><?php echo esc_html(self::RATE); ?>%</strong> бонусами від кожної підтвердженої оплати. Бонуси можна використати для знижки на наступний пакет.</p>
+   <p><small>Бонуси нараховуються після підтвердження платежу. Повернення платежу скасовує відповідну винагороду.</small></p>
    <label style="display:block;font-weight:600;margin:12px 0 6px">Ваше персональне посилання</label>
    <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="uart-ref-link" readonly value="<?php echo esc_attr($url); ?>" style="flex:1;min-width:220px;padding:10px;border:1px solid #ccd5df;border-radius:8px"><button type="button" class="uart-button" onclick="var x=document.getElementById('uart-ref-link');x.select();if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(x.value)}else{document.execCommand('copy')}this.textContent='Скопійовано';">Скопіювати</button></div>
    <div style="display:flex;gap:12px;flex-wrap:wrap;margin:16px 0">
     <div style="padding:12px 16px;background:#f3f6fa;border-radius:10px"><small>Запрошено</small><div style="font-size:22px;font-weight:700"><?php echo esc_html($referrals); ?></div></div>
-    <div style="padding:12px 16px;background:#f3f6fa;border-radius:10px"><small>Грошовий баланс</small><div style="font-size:22px;font-weight:700"><?php echo esc_html(number_format($cash,2).' USD'); ?></div></div>
+     
     <div style="padding:12px 16px;background:#f3f6fa;border-radius:10px"><small>Баланс знижок</small><div style="font-size:22px;font-weight:700"><?php echo esc_html(number_format($discount,2).' USD'); ?></div></div>
    </div>
-   <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="margin:14px 0">
-    <input type="hidden" name="action" value="uart_partner_preference"><?php wp_nonce_field('uart_partner_preference'); ?>
-    <label style="font-weight:600">Як отримувати майбутні винагороди?</label>
-    <select name="reward_mode" style="display:block;margin:6px 0 10px;padding:8px"><option value="cash" <?php selected($mode,'cash'); ?>>Грошовий баланс</option><option value="discount" <?php selected($mode,'discount'); ?>>Знижка на власний план</option></select>
-    <button class="uart-button" type="submit">Зберегти вибір</button>
-   </form>
-   <?php if ($cash > 0) : ?><form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="margin:14px 0">
-    <input type="hidden" name="action" value="uart_partner_convert"><input type="hidden" name="from_wallet" value="cash"><input type="hidden" name="to_wallet" value="discount"><?php wp_nonce_field('uart_partner_convert'); ?>
-    <label>Конвертувати грошовий баланс у знижку (USD): <input type="number" name="amount" min="0.01" max="<?php echo esc_attr(number_format($cash,2,'.','')); ?>" step="0.01" required></label>
-    <button class="uart-button uart-button-light" type="submit">Конвертувати в знижку</button>
-   </form><?php endif; ?>
-   <?php if ($discount > 0) : ?><form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="margin:14px 0">
-    <input type="hidden" name="action" value="uart_partner_convert"><input type="hidden" name="from_wallet" value="discount"><input type="hidden" name="to_wallet" value="cash"><?php wp_nonce_field('uart_partner_convert'); ?>
-    <label>Конвертувати бонуси у грошовий баланс (USD): <input type="number" name="amount" min="0.01" max="<?php echo esc_attr(number_format($discount,2,'.','')); ?>" step="0.01" required></label>
-    <button class="uart-button uart-button-light" type="submit">Конвертувати в гроші</button>
-   </form><?php endif; ?>
-   <?php if ($cash >= self::MIN_PAYOUT) : ?><form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="margin:14px 0">
-    <input type="hidden" name="action" value="uart_partner_payout"><?php wp_nonce_field('uart_partner_payout'); ?>
-    <label>Сума виплати (USD): <input type="number" name="amount" min="<?php echo esc_attr(self::MIN_PAYOUT); ?>" max="<?php echo esc_attr(number_format($cash,2,'.','')); ?>" step="0.01" value="<?php echo esc_attr(number_format($cash,2,'.','')); ?>" required></label>
-    <label style="display:block;margin:8px 0">PayPal email: <input type="email" name="paypal_email" required></label>
-    <button class="uart-button" type="submit">Запросити виплату</button><small style="display:block;margin-top:5px">Мінімальна виплата — $<?php echo esc_html(self::MIN_PAYOUT); ?>. Запити перевіряє адміністратор.</small>
-   </form><?php else : ?><p><small>Для запиту грошової виплати потрібно накопичити щонайменше $<?php echo esc_html(self::MIN_PAYOUT); ?>.</small></p><?php endif; ?>
    <h4>Мої реферали</h4>
    <?php if ($ref_users) : ?><table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">Користувач</th><th style="text-align:left">Реєстрація</th><th style="text-align:left">Статус</th></tr></thead><tbody>
    <?php foreach($ref_users as $ru) : $ra=get_user_meta($ru->ID,'_ua_reels_client_access',true);$active=is_array($ra)&&($ra['status']??'')==='active'&&(!empty($ra['lifetime'])||(int)($ra['expires']??0)>time()); ?>
